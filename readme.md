@@ -217,6 +217,8 @@ docker run -d \
 | `SENTRY_DSN` | Sentry DSN for error tracking | — | ✅ |
 | `APP_ENV` | Environment (`development` / `staging` / `production`). Labels Sentry events. Outside production, email subjects are prefixed (e.g. `[STAGING]`) and only `EMAIL_ALLOWLIST` is sent to | `production` | ✅ |
 | `EMAIL_ALLOWLIST` | Outside production, the only addresses emailed: comma-separated addresses or `@domain` entries. Empty means nobody. Sign-in emails are not held back | — | — |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Key pair for web push notifications; generate with `./ministry-mapper vapid-keys`. Without them the app offers no notifications | — | — |
+| `VAPID_SUBJECT` | Contact for the push services, `mailto:` or `https:` | `PB_APP_URL` | — |
 | `OPENAI_API_KEY` | OpenAI key for AI-generated summaries in reports/digests | — | ⚠️ AI only |
 | `ASSISTANT_ENABLED` | Turns the admin assistant on when LaunchDarkly is not configured (local runs and tests); with LaunchDarkly, the `enable-admin-assistant` flag decides per congregation | `false` | ⚠️ AI only |
 

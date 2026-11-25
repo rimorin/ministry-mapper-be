@@ -78,9 +78,9 @@ echo "✅ Seed verified: ${CONGS} congregations, ${USERS} users, ${ADDRS} addres
 
 # Step 3: Run integration tests — tests.NewTestApp copies the DB to a temp
 # dir per test, so no live server is needed here. Only internal/setup,
-# internal/jobs and migrations have //go:build testdata test files.
+# internal/jobs, internal/push and migrations have //go:build testdata test files.
 echo "🧪 Running integration tests..."
-go test -tags testdata -v -timeout 120s ./internal/setup/ ./internal/jobs/ ./internal/assistant/ ./migrations/
+go test -tags testdata -v -timeout 120s ./internal/setup/ ./internal/jobs/ ./internal/assistant/ ./internal/push/ ./migrations/
 
 # Steps 4 & 5: cleanup trap stops the server and removes test_pb_data on EXIT
 echo "✅ All tests passed."

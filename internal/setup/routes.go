@@ -93,6 +93,14 @@ func RegisterRoutes(app core.App) {
 		})
 
 		// The accounts an open link is given to
+		authRoute("/push/key", handlers.HandlePushKey)
+		authRoute("/push/subscribe", func(c *core.RequestEvent) error {
+			return handlers.HandlePushSubscribe(c, app)
+		})
+		authRoute("/push/unsubscribe", func(c *core.RequestEvent) error {
+			return handlers.HandlePushUnsubscribe(c, app)
+		})
+
 		authRoute("/assignment/assignees", func(c *core.RequestEvent) error {
 			return handlers.HandleUpdateAssignees(c, app, jobs.NotifyAssignees)
 		})
