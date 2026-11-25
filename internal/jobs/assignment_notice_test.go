@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"ministry-mapper/internal/push"
+
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
@@ -124,5 +126,46 @@ func TestEnglishName(t *testing.T) {
 		if got := englishName(stored); got != want {
 			t.Errorf("englishName(%q) = %q, want %q", stored, got, want)
 		}
+	}
+}
+
+func TestAssigneePushes_NameThePartnersAndSkipTheCreator(t *testing.T) {
+	app := setupMessagesTestApp(t)
+	private, err := push.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VAPID_PRIVATE_KEY", private)
+	t.Setenv("PB_APP_URL", "https://app.example/")
+	t.Setenv("APP_ENV", "staging")
+
+	link := newAssignment(t, app, "normal", "testuseralpha04", "testuseralpha02", "testuseralpha03")
+	pushes := assigneePushes(app, link, nil)
+
+	if len(pushes) != 2 {
+		t.Fatalf("built %d notices, want 2", len(pushes))
+	}
+	first := pushes[0]
+	if first.user != "testuseralpha04" {
+		t.Errorf("first notice is for %q, want the publisher", first.user)
+	}
+	if first.message.Title != "[STAGING] You were given a map" {
+		t.Errorf("title = %q", first.message.Title)
+	}
+	if !strings.Contains(first.message.Body, "with Alpha Conductor, Alpha ReadOnly") {
+		t.Errorf("body = %q, want the partners named", first.message.Body)
+	}
+	if first.message.URL != "https://app.example/map/"+link.Id || first.message.Tag != link.Id {
+		t.Errorf("url = %q, tag = %q", first.message.URL, first.message.Tag)
+	}
+}
+
+func TestAssigneePushes_NoneWhenNotSetUp(t *testing.T) {
+	app := setupMessagesTestApp(t)
+	t.Setenv("VAPID_PRIVATE_KEY", "")
+
+	link := newAssignment(t, app, "normal", "testuseralpha04")
+	if pushes := assigneePushes(app, link, nil); pushes != nil {
+		t.Errorf("built %d notices without keys", len(pushes))
 	}
 }

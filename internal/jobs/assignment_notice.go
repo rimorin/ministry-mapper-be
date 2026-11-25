@@ -8,6 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"ministry-mapper/internal/appenv"
+	"ministry-mapper/internal/push"
+
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/routine"
@@ -28,20 +31,89 @@ type assignmentGivenTmplData struct {
 	IsPersonal   bool
 }
 
-// NotifyAssignees emails each account a new link was given to, so the map
-// reaches someone whose app is closed. The creator is skipped when they gave
-// the link to themselves, and so is anyone who has not turned these emails on. With
-// only set, just those accounts are emailed: the ones added to a link that
-// already existed. A failed send is logged and never fails the link.
-//
-// The emails are built on the request, while the records are at hand, and
-// sent off it: the conductor does not wait on the mail provider.
+// NotifyAssignees tells each account a new link was given to, by email and by
+// push, so the map reaches someone whose app is closed. The creator is skipped
+// when they gave the link to themselves, and the email goes only to those who
+// turned it on. With only set, just those accounts are told: the ones added to
+// a link that already existed. Notices are built on the request and sent off
+// it, so the conductor does not wait; a failed send is logged and never fails
+// the link.
 func NotifyAssignees(app core.App, assignment *core.Record, only []string) {
 	emails := assigneeEmails(app, assignment, only)
-	if len(emails) == 0 {
+	pushes := assigneePushes(app, assignment, only)
+	if len(emails) == 0 && len(pushes) == 0 {
 		return
 	}
-	routine.FireAndForget(func() { sendAssigneeEmails(emails, assignment.Id) })
+	routine.FireAndForget(func() {
+		sendAssigneeEmails(emails, assignment.Id)
+		for _, notice := range pushes {
+			push.Send(app, notice.user, notice.message)
+		}
+	})
+}
+
+type assigneePush struct {
+	user    string
+	message push.Message
+}
+
+// assigneePushes builds one notice per account, naming the others on the link.
+func assigneePushes(app core.App, assignment *core.Record, only []string) []assigneePush {
+	if !push.Enabled() {
+		return nil
+	}
+	recipients := assignment.GetStringSlice("assignees")
+	if only != nil {
+		recipients = only
+	}
+	if len(recipients) == 0 {
+		return nil
+	}
+	var mapName string
+	err := app.DB().NewQuery("SELECT COALESCE(description, '') FROM maps WHERE id = {:map}").
+		Bind(dbx.Params{"map": assignment.GetString("map")}).Row(&mapName)
+	if err != nil {
+		log.Printf("NotifyAssignees: cannot load link %s: %v", assignment.Id, err)
+		return nil
+	}
+	names := map[string]string{}
+	for _, id := range assignment.GetStringSlice("assignees") {
+		if user, err := app.FindRecordById("users", id); err == nil {
+			names[id] = user.GetString("name")
+		}
+	}
+
+	var notices []assigneePush
+	for _, id := range recipients {
+		if id == assignment.GetString("user") {
+			continue
+		}
+		user, err := app.FindRecordById("users", id)
+		if err != nil || user.GetBool("disabled") {
+			continue
+		}
+		body := englishName(mapName)
+		var partners []string
+		for _, other := range assignment.GetStringSlice("assignees") {
+			if other != id && names[other] != "" {
+				partners = append(partners, names[other])
+			}
+		}
+		if len(partners) > 0 {
+			body += " · with " + strings.Join(partners, ", ")
+		}
+		notices = append(notices, assigneePush{
+			user: id,
+			message: push.Message{
+				Title:   appenv.MarkSubject("You were given a map"),
+				Body:    body,
+				URL:     strings.TrimRight(os.Getenv("PB_APP_URL"), "/") + "/map/" + assignment.Id,
+				Tag:     assignment.Id,
+				Expires: assignment.GetDateTime("expiry_date").Time(),
+			},
+		})
+	}
+	return notices
 }
 
 func sendAssigneeEmails(emails []assigneeEmail, linkID string) {
