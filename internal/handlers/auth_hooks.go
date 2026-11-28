@@ -234,29 +234,15 @@ func getTerritoryCongregation(app core.App, territoryId string) string {
 	return result.Congregation
 }
 
-// authorizeMapSubscription checks if a user/link can subscribe to map-scoped collections.
-// If link-id is present it takes precedence and must be valid; otherwise role check is used.
-// All map IDs present in the filter must be authorized.
-func authorizeMapSubscription(app core.App, auth *core.Record, linkId string, filter string) bool {
-	mapIds := uniqueStrings(extractIdsFromFilter(mapIdPattern, filter))
-	if len(mapIds) == 0 {
-		return false
-	}
-	if linkId != "" {
-		// A link-id is scoped to exactly one map; reject multi-map filters.
-		return len(mapIds) == 1 && AuthorizeLinkAccess(app, linkId, mapIds[0])
-	}
-	return auth != nil && authorizeUserForMaps(app, auth.Id, mapIds)
-}
-
 // validateSubscription reports whether a realtime subscription to a map-scoped
-// collection is confined to the requester's authorized maps.
+// collection is confined to the maps scopeFor allows for its link-id, or for
+// the signed-in account when it has none. A link-id takes precedence.
 //
 // Never rewrite the subscription string: it is the SSE channel name. The server
 // broadcasts under the string it stored and the client listens under the string
 // it sent, so any change silently stops delivery for that client. Scope is
 // therefore enforced by refusing over-broad filters, not by narrowing them.
-func validateSubscription(app core.App, auth *core.Record, collName string, sub string) bool {
+func validateSubscription(app core.App, collName string, sub string, scopeFor func(linkId string) []string) bool {
 	u, err := url.Parse(sub)
 	if err != nil {
 		return false
@@ -284,13 +270,17 @@ func validateSubscription(app core.App, auth *core.Record, collName string, sub 
 		}
 	}
 
-	if !authorizeMapSubscription(app, auth, linkId, clientFilter) {
+	mapIds := uniqueStrings(extractIdsFromFilter(mapIdPattern, clientFilter))
+	// A link-id is scoped to exactly one map; reject multi-map filters.
+	if len(mapIds) == 0 || (linkId != "" && len(mapIds) > 1) {
 		return false
 	}
-
-	allowed, err := resolveMapScopeIDs(app, auth, linkId)
-	if err != nil {
-		return false
+	allowed := scopeFor(linkId)
+	allowedSet := toSet(allowed)
+	for _, id := range mapIds {
+		if !allowedSet[id] {
+			return false
+		}
 	}
 	return !filterEscapesMapScope(app, collName, clientFilter, allowed)
 }
@@ -494,6 +484,18 @@ func RegisterAuthHooks(app core.App) {
 			return e.Next()
 		}
 
+		// The SDK sends every subscription of a client at once, often one per
+		// map card, so each scope is loaded once per request.
+		scopes := map[string][]string{}
+		scopeFor := func(linkId string) []string {
+			ids, ok := scopes[linkId]
+			if !ok {
+				ids, _ = resolveMapScopeIDs(app, e.Auth, linkId)
+				scopes[linkId] = ids
+			}
+			return ids
+		}
+
 		filtered := make([]string, 0, len(e.Subscriptions))
 		for _, sub := range e.Subscriptions {
 			collName := sub
@@ -514,7 +516,7 @@ func RegisterAuthHooks(app core.App) {
 			}
 
 			// Appended verbatim: the string is the client's SSE channel name.
-			if validateSubscription(app, e.Auth, collName, sub) {
+			if validateSubscription(app, collName, sub, scopeFor) {
 				filtered = append(filtered, sub)
 			}
 		}
@@ -781,7 +783,7 @@ func RegisterAuthHooks(app core.App) {
 		filter := e.Request.URL.Query().Get("filter")
 		congIds := uniqueStrings(extractIdsFromFilter(congIdPattern, filter))
 
-		keep, err := rolesScopeKeep(app, e.Auth.Id)
+		keep, err := ownOrStaffScopeKeep(app, e.Auth.Id)
 		if err != nil {
 			return apis.NewForbiddenError("Unauthorized", nil)
 		}
@@ -830,7 +832,7 @@ func RegisterAuthHooks(app core.App) {
 		filter := e.Request.URL.Query().Get("filter")
 		mapIds := extractIdsFromFilter(mapIdPattern, filter)
 
-		keep, err := assignmentsScopeKeep(app, e.Auth.Id)
+		keep, err := ownOrStaffScopeKeep(app, e.Auth.Id)
 		if err != nil {
 			return apis.NewForbiddenError("Unauthorized", nil)
 		}

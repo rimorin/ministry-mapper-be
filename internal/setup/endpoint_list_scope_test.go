@@ -6,10 +6,13 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"testing"
 
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tests"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/search"
 )
 
 // A filter widened with `|| id != ""` must not get a total that counts rows
@@ -148,5 +151,77 @@ func TestListTotalsCountOnlyVisibleRows(t *testing.T) {
 	}
 	for _, scenario := range scenarios {
 		scenario.Test(t)
+	}
+}
+
+// runListHook runs a collection's list hooks over records as if the query had
+// returned them, and gives back the records the hooks kept.
+func runListHook(t *testing.T, app core.App, collection string, auth *core.Record, filter string, records []*core.Record) []*core.Record {
+	t.Helper()
+	col, err := app.FindCollectionByNameOrId(collection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	event := &core.RecordsListRequestEvent{
+		RequestEvent: &core.RequestEvent{},
+		Records:      records,
+		Result:       &search.Result{Items: &records, TotalItems: len(records), PerPage: 30},
+	}
+	event.App = app
+	event.Auth = auth
+	event.Collection = col
+	event.Request = httptest.NewRequest(http.MethodGet,
+		"/api/collections/"+collection+"/records?filter="+url.QueryEscape(filter), nil)
+
+	err = app.OnRecordsListRequest(collection).Trigger(event, func(*core.RecordsListRequestEvent) error {
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("list hook returned error: %v", err)
+	}
+	return event.Records
+}
+
+// The list hooks prune what the scoped query returned, in case a row got past
+// it: another congregation's rows stay hidden from staff of this one.
+func TestListHooksDropAnotherCongregationsRows(t *testing.T) {
+	app := setupTestApp(t)
+	defer app.Cleanup()
+
+	admin, err := app.FindAuthRecordByEmail("users", "admin@alpha.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// messages and address_options run addresses' hook.
+	for _, collection := range []string{"addresses", "assignments"} {
+		t.Run(collection, func(t *testing.T) {
+			records, err := app.FindRecordsByFilter(collection,
+				"map = 'testmapalpha01a' || map = 'testmapbeta001a'", "", 0, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var alpha, beta int
+			for _, r := range records {
+				if r.GetString("map") == "testmapbeta001a" {
+					beta++
+				} else {
+					alpha++
+				}
+			}
+			if alpha == 0 || beta == 0 {
+				t.Fatalf("seed has %d rows on testmapalpha01a and %d on testmapbeta001a; want both", alpha, beta)
+			}
+
+			kept := runListHook(t, app, collection, admin, `map="testmapalpha01a"`, records)
+			for _, r := range kept {
+				if r.GetString("map") == "testmapbeta001a" {
+					t.Errorf("kept %s on another congregation's map", r.Id)
+				}
+			}
+			if len(kept) != alpha {
+				t.Errorf("kept %d rows, want the %d on testmapalpha01a", len(kept), alpha)
+			}
+		})
 	}
 }
