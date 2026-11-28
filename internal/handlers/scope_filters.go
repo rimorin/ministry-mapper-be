@@ -119,7 +119,16 @@ func resolveMapScopeIDs(app core.App, auth *core.Record, linkId string) ([]strin
 	return ids, nil
 }
 
+// mapScopeKeep keeps a share link's one map, or for an account, the rows of
+// the congregations it is staff in: a map has one congregation and its rows
+// carry it, so that is the same scope without loading every map.
 func mapScopeKeep(app core.App, auth *core.Record, linkId string) (func(*core.Record) bool, error) {
+	if linkId == "" {
+		if auth == nil {
+			return nil, errors.New("auth required")
+		}
+		return congregationScopeKeep(app, auth.Id)
+	}
 	ids, err := resolveMapScopeIDs(app, auth, linkId)
 	if err != nil {
 		return nil, err
@@ -187,10 +196,12 @@ func congregationScopeKeep(app core.App, userId string) (func(*core.Record) bool
 	return func(r *core.Record) bool { return set[r.GetString("congregation")] }, nil
 }
 
-// rolesScopeKeep matches the user's own role records, plus every role
-// record in a congregation they hold a staff role in — any staff member may
-// list the full roster, not just admins. A publisher sees only their own row.
-func rolesScopeKeep(app core.App, userId string) (func(*core.Record) bool, error) {
+// ownOrStaffScopeKeep matches the user's own records (their role row, the
+// links they made), plus every record in a congregation they hold a staff
+// role in: any staff member may list the full roster and the links, not just
+// admins. A publisher sees only their own. A link id is the key to its map,
+// so a role in one congregation must never show the links of another.
+func ownOrStaffScopeKeep(app core.App, userId string) (func(*core.Record) bool, error) {
 	congIds, err := userCongregationIDs(app, userId)
 	if err != nil {
 		return nil, err
@@ -198,21 +209,5 @@ func rolesScopeKeep(app core.App, userId string) (func(*core.Record) bool, error
 	congSet := toSet(congIds)
 	return func(r *core.Record) bool {
 		return r.GetString("user") == userId || congSet[r.GetString("congregation")]
-	}, nil
-}
-
-// assignmentsScopeKeep returns a predicate for rows the user may see in an
-// assignments list: their own, and any on a map they hold a staff role for.
-// A link id is the key to its map, so a role in one congregation must never
-// show the links of another.
-func assignmentsScopeKeep(app core.App, userId string) (func(*core.Record) bool, error) {
-	mapIds, err := userMapIDs(app, userId)
-	if err != nil {
-		return nil, err
-	}
-	mapSet := toSet(mapIds)
-
-	return func(r *core.Record) bool {
-		return r.GetString("user") == userId || mapSet[r.GetString("map")]
 	}, nil
 }

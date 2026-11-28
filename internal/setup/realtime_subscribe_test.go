@@ -181,3 +181,46 @@ func TestRealtimeSubscribeByCollectionIdIsCheckedToo(t *testing.T) {
 		}
 	}
 }
+
+// One request carries every subscription of a client, and its scopes are
+// loaded once: each subscription must still get its own answer.
+func TestRealtimeSubscribeBatchIsCheckedPerSubscription(t *testing.T) {
+	app := setupTestApp(t)
+	defer app.Cleanup()
+
+	admin, err := app.FindAuthRecordByEmail("users", "admin@alpha.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	subs := []struct {
+		sub  string
+		keep bool
+	}{
+		{realtimeSub("addresses", "*", `map="testmapalpha01a"`, ""), true},
+		{realtimeSub("messages", "*", `map="testmapalpha01b"`, ""), true},
+		{realtimeSub("address_options", "*", `map="testmapbeta001a"`, ""), false},
+		{realtimeSub("addresses", "*", `map="testmapalpha01a" || id!=""`, ""), false},
+		{realtimeSub("addresses", "*", `map="testmapalpha01a" || map="testmapalpha02a"`, ""), true},
+		// A link-id takes precedence over the account, either way.
+		{realtimeSub("addresses", "*", `map="testmapbeta001a"`, "testassignbeta001"), true},
+		{realtimeSub("addresses", "*", `map="testmapalpha02a"`, "testassignbeta001"), false},
+	}
+
+	var sent, want []string
+	for _, s := range subs {
+		sent = append(sent, s.sub)
+		if s.keep {
+			want = append(want, s.sub)
+		}
+	}
+	got := runSubscribeHook(t, app, admin, sent)
+	if len(got) != len(want) {
+		t.Fatalf("kept %d subscriptions, want %d:\n got: %v\nwant: %v", len(got), len(want), got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("subscription %d:\n got: %s\nwant: %s", i, got[i], want[i])
+		}
+	}
+}

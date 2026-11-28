@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"encoding/json"
+	"net/url"
 	"testing"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -8,7 +10,7 @@ import (
 )
 
 // Auth scenario matrix — covers all link-aware hooks (authorizeView, authorizeList,
-// linkMapListAuth, authOrLink, AuthorizeMapAccess, authorizeMapSubscription).
+// linkMapListAuth, authOrLink, AuthorizeMapAccess, validateSubscription).
 //
 // Decision flow:
 //   1. HasSuperuserAuth? → ALLOW (unconditional, skips all further checks)
@@ -250,25 +252,33 @@ func TestExtractUserIdFromFilter(t *testing.T) {
 	}
 }
 
-// TestAuthorizeMapSubscription_NoFilter ensures empty/missing map filter
-// is rejected before any DB check.
-func TestAuthorizeMapSubscription_NoFilter(t *testing.T) {
+// TestValidateSubscription_RefusedBeforeLoadingScope covers the filters
+// refused on their shape alone, before any scope or DB check.
+func TestValidateSubscription_RefusedBeforeLoadingScope(t *testing.T) {
 	tests := []struct {
 		name   string
 		filter string
-		want   bool
+		linkId string
 	}{
-		{name: "empty filter", filter: "", want: false},
-		{name: "no map field", filter: `congregation = "cong01"`, want: false},
+		{name: "empty filter", filter: ""},
+		{name: "no map field", filter: `congregation = "cong01"`},
+		{name: "link with two maps", filter: `map = "m1" || map = "m2"`, linkId: "link01"},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// Pass nil app — must not reach DB when mapId is empty.
-			got := authorizeMapSubscription(nil, nil, "", tc.filter)
-			if got != tc.want {
-				t.Errorf("authorizeMapSubscription(nil, nil, %q, %q) = %v; want %v",
-					"", tc.filter, got, tc.want)
+			opts, _ := json.Marshal(map[string]any{
+				"query":   map[string]any{"filter": tc.filter},
+				"headers": map[string]any{"link-id": tc.linkId},
+			})
+			sub := "addresses/*?options=" + url.QueryEscape(string(opts))
+			scopeFor := func(string) []string {
+				t.Fatal("scope loaded for a filter refused on its shape")
+				return nil
+			}
+			// Pass nil app — must not reach the DB.
+			if validateSubscription(nil, "addresses", sub, scopeFor) {
+				t.Errorf("validateSubscription kept %q", tc.filter)
 			}
 		})
 	}
