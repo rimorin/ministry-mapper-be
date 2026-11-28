@@ -4,6 +4,7 @@ package setup
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -259,5 +260,42 @@ func TestHandleDBHealth(t *testing.T) {
 
 	for _, scenario := range scenarios {
 		scenario.Test(t)
+	}
+}
+
+// PocketBase's daily WAL checkpoint and startup migrations hold its one write
+// connection; the health check must not queue behind them.
+func TestHandleDBHealthDoesNotWaitForTheWriteConnection(t *testing.T) {
+	app := setupTestApp(t)
+	defer app.Cleanup()
+
+	held, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- app.RunInTransaction(func(core.App) error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	defer func() {
+		close(release)
+		<-done
+	}()
+
+	rec := httptest.NewRecorder()
+	e := &core.RequestEvent{App: app}
+	e.Request = httptest.NewRequest(http.MethodGet, "/api/db-health", nil)
+	e.Response = rec
+
+	finished := make(chan error, 1)
+	go func() { finished <- handlers.HandleDBHealth(e, app) }()
+	select {
+	case err := <-finished:
+		if err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("health check: status %d, error %v; want 200", rec.Code, err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("health check waited for the write connection")
 	}
 }

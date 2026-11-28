@@ -29,6 +29,10 @@ func healthResponse(code int, message string) map[string]any {
 //
 // A 10-second timeout is enforced so the endpoint always responds promptly even
 // if SQLite is stuck scanning a corrupted page.
+//
+// It reads through ConcurrentDB: app.DB() sends anything that isn't a SELECT to
+// the single write connection, where the probe would hold up writes and queue
+// behind PocketBase's daily WAL checkpoint and startup migrations.
 func HandleDBHealth(e *core.RequestEvent, app core.App) error {
 	var result struct {
 		Result string `db:"quick_check"`
@@ -37,7 +41,7 @@ func HandleDBHealth(e *core.RequestEvent, app core.App) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	if err := app.DB().NewQuery("PRAGMA quick_check").WithContext(ctx).One(&result); err != nil {
+	if err := app.ConcurrentDB().NewQuery("PRAGMA quick_check").WithContext(ctx).One(&result); err != nil {
 		sentry.CaptureException(fmt.Errorf("db health check failed: %w", err))
 		return e.JSON(http.StatusServiceUnavailable, healthResponse(http.StatusServiceUnavailable, "Database health check failed."))
 	}
