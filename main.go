@@ -18,6 +18,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/plugins/migratecmd"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/osutils"
 	"github.com/getsentry/sentry-go"
 )
 
@@ -36,7 +37,11 @@ func main() {
 	initSentry(buildVersion)
 	defer sentry.Flush(2 * time.Second)
 
-	app := pocketbase.New()
+	app := pocketbase.NewWithConfig(pocketbase.Config{
+		// What pocketbase.New() sets.
+		DefaultDev: osutils.IsProbablyGoRun(),
+		DBConnect:  setup.DBConnect,
+	})
 
 	handlers.RegisterAuthHooks(app)
 	setup.RegisterRoutes(app)
