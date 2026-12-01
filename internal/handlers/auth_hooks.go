@@ -633,9 +633,8 @@ func RegisterAuthHooks(app core.App) {
 		)
 	})
 
-	// users LIST: closed to all but superusers by its rule (/user/search finds
-	// people to add instead). Kept so that rolling the rule back, which reopens
-	// the list to anyone signed in, still lets only administrators through.
+	// users LIST: the rule admits only superusers; this keeps a rolled-back rule
+	// admin-only.
 	app.OnRecordsListRequest("users").BindFunc(func(e *core.RecordsListRequestEvent) error {
 		if e.HasSuperuserAuth() {
 			return e.Next()
@@ -683,9 +682,7 @@ func RegisterAuthHooks(app core.App) {
 		)
 	})
 
-	// users: an account sees itself and the people it shares a congregation
-	// with, which the roster relies on. Someone outside it is found through
-	// /user/search, which masks their email.
+	// users: oneself and those sharing a congregation, as the roster needs.
 	app.OnRecordEnrich("users").BindFunc(func(e *core.RecordEnrichEvent) error {
 		userId := e.Record.Id
 		return scopeEnrich(e,

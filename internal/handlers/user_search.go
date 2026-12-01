@@ -23,9 +23,8 @@ type userSearchResult struct {
 	Member bool   `json:"member"`
 }
 
-// HandleUserSearch finds the accounts an administrator may add to their
-// congregation. It stands in for listing the users collection, which would
-// hand every administrator the whole directory with full emails.
+// HandleUserSearch finds accounts an administrator may add to their
+// congregation, with emails masked, in place of listing users.
 func HandleUserSearch(c *core.RequestEvent, app core.App) error {
 	var body struct {
 		Congregation string `json:"congregation"`
@@ -48,7 +47,7 @@ func HandleUserSearch(c *core.RequestEvent, app core.App) error {
 	}
 	users := []userSearchResult{}
 	for _, r := range rows {
-		// It cannot sign in, so a role would give it nothing.
+		// A disabled account cannot sign in.
 		if r.Disabled {
 			continue
 		}
