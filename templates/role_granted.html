@@ -1,0 +1,9 @@
+{{define "content"}}
+<tr>
+  <td class="em-pad" style="padding:16px 32px 0;">
+    <p style="margin:0 0 12px;font-size:16px;line-height:1.55;color:#1f2937;">Hello {{.UserName}},</p>
+    <p style="margin:0 0 12px;font-size:16px;line-height:1.55;color:#1f2937;">{{if .Granter}}{{.Granter}} added you{{else}}You were added{{end}} to <span class="em-strong" style="font-weight:600;">{{.Congregation}}</span> {{.As}}. {{.CanDo}}</p>
+    <p style="margin:0;font-size:16px;line-height:1.55;color:#1f2937;">Sign in with this email address to start.</p>
+  </td>
+</tr>
+{{end}}

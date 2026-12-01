@@ -126,6 +126,11 @@ func RegisterDomainHooks(app core.App) {
 			return err
 		}
 		handlers.LogRoleGranted(e)
+		// ?restore=true puts back a role just taken away (the assistant's
+		// Undo): the person never left, so there is no news to send.
+		if e.Request.URL.Query().Get("restore") != "true" {
+			jobs.NotifyRoleGranted(e.App, e.Record, e.Auth)
+		}
 		return nil
 	})
 
