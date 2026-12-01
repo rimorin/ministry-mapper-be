@@ -65,6 +65,8 @@ func TestLiveEval(t *testing.T) {
 		People      int  `json:"people"`
 		// Chart expects the answer to draw one of its results.
 		Chart bool `json:"chart"`
+		// Suggests expects follow-ups to tap, none with a [name] still to fill.
+		Suggests bool `json:"suggests"`
 		// Tag groups related cases; OPENAI_LIVE_TAG runs only those.
 		Tag string `json:"tag"`
 		// Role asks as a conductor or read-only user; administrator when empty.
@@ -265,6 +267,10 @@ func TestLiveEval(t *testing.T) {
 		}
 		if c.Chart && !slices.ContainsFunc(resp.Steps, func(st Step) bool { return st.Chart != nil }) {
 			problems = append(problems, "no chart")
+		}
+		if c.Suggests && (len(resp.Suggestions) == 0 ||
+			slices.ContainsFunc(resp.Suggestions, func(s string) bool { return strings.Contains(s, "[") })) {
+			problems = append(problems, fmt.Sprintf("suggestions = %q", resp.Suggestions))
 		}
 		if c.Answered != nil && resp.Answered != *c.Answered {
 			problems = append(problems, fmt.Sprintf("answered = %v", resp.Answered))
