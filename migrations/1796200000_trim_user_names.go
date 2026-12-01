@@ -16,7 +16,7 @@ func init() {
 			Id   string `db:"id"`
 			Name string `db:"name"`
 		}
-		if err := app.DB().NewQuery(`SELECT id, name FROM users`).All(&users); err != nil {
+		if err := app.DB().NewQuery(`SELECT id, COALESCE(name, '') AS name FROM users`).All(&users); err != nil {
 			return err
 		}
 		for _, u := range users {

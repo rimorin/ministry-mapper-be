@@ -28,16 +28,21 @@ const maxWords = 5
 // Search reads the verified accounts whose name, or a word in it, starts with
 // query or one of words, or whose email is query exactly. An email is never
 // matched by its start: each letter it confirmed would undo the masking. The
-// active sort first, then the same name, so the limit never leaves them out.
+// active sort first, then the same name, then those matching more of the
+// words, so the limit never leaves them out: "Wei Mi" finds Wei Ming before
+// every other Ming.
 func Search(app core.App, congregationID, query string, words []string, limit int) ([]Row, error) {
 	query = strings.TrimSpace(query)
 	params := dbx.Params{"congregation": congregationID, "prefix": likePrefix(query), "query": query}
 	where := []string{`lower(u.email) = lower({:query})`, `lower(u.name) LIKE lower({:prefix}) ESCAPE '\'`}
+	wordsMatched := "0"
 	for i, w := range words[:min(len(words), maxWords)] {
 		if utf8.RuneCountInString(w) >= 2 {
 			key := "w" + strconv.Itoa(i)
 			params[key] = w
-			where = append(where, "instr(' ' || lower(u.name), ' ' || lower({:"+key+"})) > 0")
+			match := "instr(' ' || lower(u.name), ' ' || lower({:" + key + "})) > 0"
+			where = append(where, match)
+			wordsMatched += " + (" + match + ")"
 		}
 	}
 	var rows []Row
@@ -48,7 +53,7 @@ func Search(app core.App, congregationID, query string, words []string, limit in
 		                          WHEN 'read_only' THEN 2 ELSE 3 END LIMIT 1), '') AS role
 		FROM users u
 		WHERE u.verified = 1 AND (` + strings.Join(where, " OR ") + `)
-		ORDER BY u.disabled, lower(u.name) = lower({:query}) DESC, lower(u.name)
+		ORDER BY u.disabled, lower(u.name) = lower({:query}) DESC, ` + wordsMatched + ` DESC, lower(u.name)
 		LIMIT ` + strconv.Itoa(limit)).Bind(params).All(&rows)
 	return rows, err
 }
