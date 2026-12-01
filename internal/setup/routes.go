@@ -93,6 +93,11 @@ func RegisterRoutes(app core.App) {
 			return handlers.HandleGetMyAssignments(c, app)
 		})
 
+		// Accounts an administrator may add to their congregation
+		authRoute("/user/search", func(c *core.RequestEvent) error {
+			return handlers.HandleUserSearch(c, app)
+		})
+
 		// The accounts an open link is given to
 		authRoute("/assignment/assignees", func(c *core.RequestEvent) error {
 			return handlers.HandleUpdateAssignees(c, app, jobs.NotifyAssignees)

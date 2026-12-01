@@ -87,6 +87,15 @@ func RegisterDomainHooks(app core.App) {
 		return e.Next()
 	})
 
+	// A name saved as "Fernando " reads "Fernando , Hazel" wherever names are
+	// listed, so stray spaces go on every save.
+	tidyName := func(e *core.RecordEvent) error {
+		e.Record.Set("name", strings.Join(strings.Fields(e.Record.GetString("name")), " "))
+		return e.Next()
+	}
+	app.OnRecordCreate("users").BindFunc(tidyName)
+	app.OnRecordUpdate("users").BindFunc(tidyName)
+
 	// Normalize email on user creation
 	app.OnRecordCreate("users").BindFunc(func(e *core.RecordEvent) error {
 		email := e.Record.GetString("email")
