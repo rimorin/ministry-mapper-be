@@ -41,6 +41,7 @@ func atLeast(role, min string) bool {
 
 var toolRoles = map[string]string{
 	// What every role sees: territories, maps, homes, messages and notes.
+	"assistant_guide":    roleReadOnly,
 	"find_places":        roleReadOnly,
 	"calculate":          roleReadOnly,
 	"territory_overview": roleReadOnly,

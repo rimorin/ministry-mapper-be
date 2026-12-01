@@ -75,7 +75,10 @@ type Tool struct {
 	// TextColumns name the columns holding text people wrote, such as notes.
 	// Names of known people inside them are replaced with tokens too.
 	TextColumns []string
-	Run         func(s Scope, args json.RawMessage) (Result, error)
+	// ModelOnly keeps the rows from the panel: the guide is in English and the
+	// answer retells it in the asker's language.
+	ModelOnly bool
+	Run       func(s Scope, args json.RawMessage) (Result, error)
 }
 
 // mapArg and mapTerritoryArg are the parameters that name one map.

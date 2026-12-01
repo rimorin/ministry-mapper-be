@@ -53,7 +53,7 @@ const (
 
 // Tools is every query function the model may call.
 var Tools = []Tool{
-	findPlaces, territoryOverview, mapOverview, mapDetails, territoryMaps, homesTool, mapsNear, activity, whoWorked, territoryRounds,
+	assistantGuide, findPlaces, territoryOverview, mapOverview, mapDetails, territoryMaps, homesTool, mapsNear, activity, whoWorked, territoryRounds,
 	assignments, feedback, dataQuality,
 	changeHistory, peopleAndRoles, members, groupsTool, congregationSettings, calculate,
 	proposeRoleChange, proposeRoleGrant,
@@ -510,7 +510,9 @@ func runTool(s Scope, people *pseudonyms, name, rawArgs string) (Step, string, e
 		// would otherwise read as "nothing found".
 		result.Total = len(result.Rows)
 	}
-	step.Result = &result
+	if !tool.ModelOnly {
+		step.Result = &result
+	}
 	return step, modelView(result, tool, s.mask, people), nil
 }
 

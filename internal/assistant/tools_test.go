@@ -438,6 +438,7 @@ func TestTools_NeverReturnAnotherCongregation(t *testing.T) {
 		"propose_floor_add":    {`{"map": "Rich Map", "where": "top"}`},
 		"propose_unit_add":     {`{"map": "Blk 100A", "units": ["15"]}`, `{"map": "Blk 300A", "units": ["15"]}`},
 		"territory_maps":       {`{"territory": "T01"}`, `{"territory": "T02"}`},
+		"assistant_guide":      {`{}`},
 		"propose_maps_edit": {`{"change": "move", "where": null, "floors": null, "to_territory": "T02", "maps": [{"map": "Blk 100A", "territory": null, "units": null, "new_name": null, "address": null, "lat": null, "lng": null}]}`,
 			`{"change": "unit_add", "where": null, "floors": null, "to_territory": null, "maps": [{"map": "Blk 300A", "territory": null, "units": ["15"], "new_name": null, "address": null, "lat": null, "lng": null}]}`},
 		"propose_territory_create": {`{"code": "T09", "name": "New Area", "maps": [{"name": "Blk 1", "kind": "houses", "lowest_floor": null, "top_floor": null, "units": [{"from": "1", "to": "3", "only": null, "codes": null}], "skip": [], "address": null}]}`},

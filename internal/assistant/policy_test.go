@@ -22,7 +22,7 @@ func TestPolicy_FollowsTheScreens(t *testing.T) {
 		t.Errorf("toolRoles has %d entries for %d functions", len(toolRoles), len(Tools))
 	}
 	want := map[string][]string{
-		roleReadOnly: {"activity", "calculate", "data_quality", "feedback", "find_places",
+		roleReadOnly: {"activity", "assistant_guide", "calculate", "data_quality", "feedback", "find_places",
 			"homes", "map_details", "map_overview", "maps_near", "territory_maps", "territory_overview",
 			"territory_rounds"},
 		roleConductor: {"assignments", "change_history", "congregation_settings", "groups", "members", "propose_group_links",

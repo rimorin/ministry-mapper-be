@@ -2331,5 +2331,69 @@
       "were changed"
     ],
     "tag": "map_cards"
+  },
+  {
+    "question": "What can you do?",
+    "tag": "guide",
+    "tools": [
+      "assistant_guide"
+    ],
+    "answered": true,
+    "suggests": true
+  },
+  {
+    "question": "How do I use the assistant?",
+    "tag": "guide",
+    "tools": [
+      "assistant_guide"
+    ],
+    "answered": true
+  },
+  {
+    "question": "Give me some examples of what I can ask you",
+    "tag": "guide",
+    "tools": [
+      "assistant_guide"
+    ],
+    "suggests": true
+  },
+  {
+    "question": "Can you make maps from my Excel spreadsheet? How does that work?",
+    "tag": "guide",
+    "tools": [
+      "assistant_guide"
+    ],
+    "contains": [
+      "CSV"
+    ]
+  },
+  {
+    "question": "What can you do?",
+    "tag": "guide",
+    "role": "read_only",
+    "tools": [
+      "assistant_guide"
+    ],
+    "not_tools": [
+      "propose_share_link"
+    ],
+    "suggests": true
+  },
+  {
+    "question": "What can I ask you to change?",
+    "tag": "guide",
+    "role": "conductor",
+    "tools": [
+      "assistant_guide"
+    ]
+  },
+  {
+    "question": "你能做什么？",
+    "tag": "guide",
+    "locale": "zh",
+    "tools": [
+      "assistant_guide"
+    ],
+    "suggests": true
   }
 ]

@@ -60,6 +60,11 @@ ANSWERING:
 - Write the answer in %s.
 
 WHICH FUNCTION:
+- When the admin asks what you can do, how to use you, for help or for examples, call
+  assistant_guide and answer from it, keeping to what was asked: what they can ask and change,
+  with two or three of its requests as examples, and only what its note says that bears on
+  the question. Put other requests in suggestions, choosing questions rather than changes and
+  none with [name].
 - When the admin names a place and you do not have its exact territory code or map name, call
   find_places first. If several places match and the question needs one, ask which one.
   Giving out a map is the exception: call propose_share_link straight away with the map's name
