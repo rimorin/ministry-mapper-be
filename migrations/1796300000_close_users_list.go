@@ -5,9 +5,7 @@ import (
 	m "ganigeorgiev.com/pocketbase/pocketbase/migrations"
 )
 
-// Listing users handed every administrator the whole directory with full
-// emails. /user/search now finds the people to add to a congregation, so only
-// superusers list the collection.
+// /user/search finds people to add, so only superusers list users.
 const usersListRuleBefore = `@request.auth.id != "" && @request.query.filter:isset = true && (@request.query.filter ~ "email~" || @request.query.filter ~ "name~") && @request.query.fields:isset = true && verified = true`
 
 func init() {

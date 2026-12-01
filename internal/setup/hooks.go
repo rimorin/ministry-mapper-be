@@ -87,8 +87,7 @@ func RegisterDomainHooks(app core.App) {
 		return e.Next()
 	})
 
-	// A name saved as "Fernando " reads "Fernando , Hazel" wherever names are
-	// listed, so stray spaces go on every save.
+	// Stray spaces in a name show wherever names are listed.
 	tidyName := func(e *core.RecordEvent) error {
 		e.Record.Set("name", strings.Join(strings.Fields(e.Record.GetString("name")), " "))
 		return e.Next()
@@ -126,8 +125,7 @@ func RegisterDomainHooks(app core.App) {
 			return err
 		}
 		handlers.LogRoleGranted(e)
-		// ?restore=true puts back a role just taken away (the assistant's
-		// Undo): the person never left, so there is no news to send.
+		// ?restore=true is the assistant's Undo putting a role back: no news to send.
 		if e.Request.URL.Query().Get("restore") != "true" {
 			jobs.NotifyRoleGranted(e.App, e.Record, e.Auth)
 		}

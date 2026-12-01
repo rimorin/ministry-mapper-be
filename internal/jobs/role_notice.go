@@ -19,8 +19,7 @@ type roleGrantedTmplData struct {
 	CanDo        string
 }
 
-// What each role is called and lets someone do, as the app's role picker
-// words it.
+// Each role's wording, as the app's role picker puts it.
 var roleNotices = map[string]struct{ as, canDo string }{
 	"publisher":     {"as a publisher", "The maps given to you are listed under My maps."},
 	"read_only":     {"with read-only access", "You can view its territories and maps."},
@@ -28,10 +27,8 @@ var roleNotices = map[string]struct{ as, canDo string }{
 	"administrator": {"as an administrator", "You can manage its territories, maps, members and settings."},
 }
 
-// NotifyRoleGranted emails someone just given a role in a congregation, since
-// nothing else tells them to sign in. Unlike map emails it is not opt-in: it is
-// about their access, and comes once, when the role is made. A failed send is
-// logged and never fails the role.
+// NotifyRoleGranted emails someone given a role, as nothing else tells them to
+// sign in. Not opt-in, unlike map emails; a failed send is only logged.
 func NotifyRoleGranted(app core.App, role, granter *core.Record) {
 	email, ok := roleGrantedEmail(app, role, granter)
 	if !ok {
@@ -58,7 +55,7 @@ func roleGrantedEmail(app core.App, role, granter *core.Record) (assigneeEmail, 
 		log.Printf("NotifyRoleGranted: cannot load congregation for role %s: %v", role.Id, err)
 		return assigneeEmail{}, false
 	}
-	// A superuser has no name to give; the email then says who was added, not by whom.
+	// A superuser has no name, so the email does not say who added them.
 	granterName := ""
 	if granter != nil && !granter.IsSuperuser() {
 		granterName = displayName(granter.GetString("name"), granter.Email())

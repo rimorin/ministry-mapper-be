@@ -8,8 +8,7 @@ import (
 	m "ganigeorgiev.com/pocketbase/pocketbase/migrations"
 )
 
-// Names saved before the users hooks tidied them, tidied the same way: stray
-// spaces off the ends and runs of them inside. There is nothing to put back.
+// Tidies names saved before the users hooks did. There is nothing to undo.
 func init() {
 	m.Register(func(app core.App) error {
 		var users []struct {

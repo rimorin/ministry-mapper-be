@@ -1,6 +1,5 @@
 // Package accounts finds accounts across the app, for an administrator adding
-// someone to their congregation, who is not a member yet and so cannot be
-// found through the congregation's own records.
+// someone not yet in their congregation.
 package accounts
 
 import (
@@ -12,8 +11,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
-// Row is one account found, with the role it holds in the searching
-// congregation ("" when none).
+// Row is one account found; Role is its role in the searching congregation.
 type Row struct {
 	UserID   string `db:"user_id"`
 	Name     string `db:"name"`
@@ -22,15 +20,13 @@ type Row struct {
 	Disabled bool   `db:"disabled"`
 }
 
-// maxWords bounds the name words matched, and so the size of the query.
+// maxWords bounds the size of the query.
 const maxWords = 5
 
-// Search reads the verified accounts whose name, or a word in it, starts with
-// query or one of words, or whose email is query exactly. An email is never
-// matched by its start: each letter it confirmed would undo the masking. The
-// active sort first, then the same name, then those matching more of the
-// words, so the limit never leaves them out: "Wei Mi" finds Wei Ming before
-// every other Ming.
+// Search finds verified accounts by the start of their name or of a word in
+// it, or by their exact email: matching an email's start would let each
+// letter undo the masking. Active accounts, the same name, and more words
+// matched sort first, so the limit never cuts them.
 func Search(app core.App, congregationID, query string, words []string, limit int) ([]Row, error) {
 	query = strings.TrimSpace(query)
 	params := dbx.Params{"congregation": congregationID, "prefix": likePrefix(query), "query": query}
@@ -58,9 +54,7 @@ func Search(app core.App, congregationID, query string, words []string, limit in
 	return rows, err
 }
 
-// ShownEmail is the email to show the searcher: in full where they could see
-// it already, a member's or the exact address they typed, and otherwise
-// masked, enough to tell two people of one name apart but not to write to them.
+// ShownEmail is in full for a member or the exact address typed, else masked.
 func ShownEmail(r Row, query string) string {
 	if r.Role != "" || strings.EqualFold(strings.TrimSpace(r.Email), strings.TrimSpace(query)) {
 		return r.Email
@@ -68,9 +62,8 @@ func ShownEmail(r Row, query string) string {
 	return MaskEmail(r.Email)
 }
 
-// MaskEmail keeps the first two characters before the @ (one when there are
-// only two) and the domain: "alexyourtm@gmail.com" becomes "al•••@gmail.com".
-// The dots are fixed, so the length of what they hide is not given away.
+// MaskEmail keeps up to two leading characters and the domain, with fixed
+// dots so the hidden length is not given away: "al•••@gmail.com".
 func MaskEmail(email string) string {
 	local, domain, ok := strings.Cut(email, "@")
 	if !ok {

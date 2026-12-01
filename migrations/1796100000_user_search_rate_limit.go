@@ -7,9 +7,8 @@ import (
 	m "ganigeorgiev.com/pocketbase/pocketbase/migrations"
 )
 
-// The account search answers a pause in typing, so a person stays well under
-// it, while working through the directory three letters at a time takes hours.
-// It takes effect wherever PB_ENABLE_RATE_LIMITING turned rate limiting on.
+// Far above anyone typing, far below working through the directory. Applies
+// where PB_ENABLE_RATE_LIMITING is on.
 var userSearchRateLimit = core.RateLimitRule{Label: "/user/search", MaxRequests: 60, Duration: 60}
 
 func init() {
