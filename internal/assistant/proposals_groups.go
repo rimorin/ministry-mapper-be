@@ -155,11 +155,21 @@ var proposeGroupEdit = Tool{
 			return Result{}, err
 		}
 
-		// Names the card leaves in use, so two edits cannot claim one name,
-		// nor one that only "group" tells apart ("2" and "Group 2").
+		// The card deletes groups first, so their names are free.
+		deleting := map[string]bool{}
+		for _, e := range args.Edits {
+			if !e.Delete {
+				continue
+			}
+			if g, err := findGroup(s, groups, e.Group); err == nil {
+				deleting[g.ID] = true
+			}
+		}
 		var taken []string
 		for _, g := range groups {
-			taken = append(taken, g.Name)
+			if !deleting[g.ID] {
+				taken = append(taken, g.Name)
+			}
 		}
 		claim := func(name, raw string) error {
 			if slices.ContainsFunc(taken, func(other string) bool { return sameGroupName(name, other) }) {
@@ -212,7 +222,8 @@ var proposeGroupEdit = Tool{
 				if err != nil {
 					return Result{}, err
 				}
-				if !strings.EqualFold(name, edit.Name) {
+				// A new spelling of its own name clashes with nothing.
+				if !sameGroupName(name, edit.Name) {
 					if err := claim(name, *e.RenameTo); err != nil {
 						return Result{}, err
 					}

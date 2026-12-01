@@ -53,6 +53,16 @@ func TestHandleMapCodeRename(t *testing.T) {
 			ExpectedContent: []string{"already has that unit number"},
 		},
 		{
+			Name:            "a number with other characters is refused, as /map/code/add does",
+			Method:          http.MethodPost,
+			URL:             "/map/code/rename",
+			Body:            body("10", "10 A"),
+			Headers:         map[string]string{"Authorization": adminToken},
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  400,
+			ExpectedContent: []string{"letters, digits and hyphens"},
+		},
+		{
 			Name:            "an unknown unit is not found",
 			Method:          http.MethodPost,
 			URL:             "/map/code/rename",

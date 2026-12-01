@@ -81,6 +81,25 @@ func TestProposeLinkRevoke(t *testing.T) {
 	propose(t, s, proposeLinkRevoke, `{"map": "Blk 100A"}`)
 }
 
+func TestProposeLinkRevoke_AsksWhichOfSeveralPeople(t *testing.T) {
+	app := newTestApp(t)
+	for _, l := range []struct{ id, mapID, name string }{
+		{"testassignjohn1", "testmapalpha01b", "John Tan"},
+		{"testassignjohn2", "testmapalphcf01", "John Lim"},
+	} {
+		exec(t, app, `INSERT INTO assignments (id, congregation, map, publisher, type, expiry_date, created, updated)
+			VALUES ({:id}, {:cong}, {:map}, {:name}, 'normal', {:soon}, {:now}, {:now})`,
+			dbx.Params{"id": l.id, "cong": alphaCong, "map": l.mapID, "name": l.name,
+				"soon": dbTime(time.Now().Add(time.Hour)), "now": dbTime(time.Now())})
+	}
+	s := scopeFor(t, app, alphaCong)
+	_, err := proposeLinkRevoke.Run(s, json.RawMessage(`{"map": null, "territory": null, "publisher": "John"}`))
+	wantArgError(t, err, "fits 2 people")
+	if p := propose(t, s, proposeLinkRevoke, `{"map": null, "territory": null, "publisher": "John Tan"}`); len(p.Items) != 1 || p.Items[0].ID != "testassignjohn1" {
+		t.Fatalf("by full name: %+v", p.Items)
+	}
+}
+
 func TestProposeQuickLink(t *testing.T) {
 	app := newTestApp(t)
 	s := scopeFor(t, app, alphaCong)

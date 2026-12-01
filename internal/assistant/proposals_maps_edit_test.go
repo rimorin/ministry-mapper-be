@@ -134,7 +134,7 @@ func TestTerritoryMaps_ShowsEachMapsShape(t *testing.T) {
 		fmt.Sprint(cf["missing_floors"]) != "[2]" || cf["units"] != "01, 02" || cf["homes"] != 4 {
 		t.Fatalf("Multi Floor Blk = %v", cf)
 	}
-	if a := byName["Blk 100A"]; a["kind"] != "houses" || a["units"] != "10-14" || a["lowest_floor"] != nil {
+	if a := byName["Blk 100A"]; a["kind"] != "houses" || a["units"] != "10 to 14" || a["lowest_floor"] != nil {
 		t.Fatalf("Blk 100A = %v", a)
 	}
 }
@@ -144,11 +144,11 @@ func TestCompactUnits(t *testing.T) {
 		in   []string
 		want string
 	}{
-		{[]string{"101", "102", "103", "104", "106"}, "101-104, 106"},
-		{[]string{"01", "02", "03", "1A"}, "01-03, 1A"},
+		{[]string{"101", "102", "103", "104", "106"}, "101 to 104, 106"},
+		{[]string{"01", "02", "03", "1A"}, "01 to 03, 1A"},
 		{[]string{"1", "2"}, "1, 2"},
 		// A change of width is a new run.
-		{[]string{"8", "9", "10", "11", "12"}, "8, 9, 10-12"},
+		{[]string{"8", "9", "10", "11", "12"}, "8, 9, 10 to 12"},
 		{nil, ""},
 	} {
 		if got := compactUnits(c.in); got != c.want {

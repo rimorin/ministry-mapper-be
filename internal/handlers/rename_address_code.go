@@ -32,6 +32,9 @@ func HandleMapCodeRename(c *core.RequestEvent, app core.App) error {
 	if utf8.RuneCountInString(to) > maxAddressCodeRunes {
 		return apis.NewBadRequestError("The new unit number is too long", nil)
 	}
+	if !codeFormatRegex.MatchString(to) {
+		return apis.NewBadRequestError("The new unit number may only have letters, digits and hyphens", nil)
+	}
 
 	mapData, err := fetchMapData(app, req.Map)
 	if err != nil {

@@ -3,6 +3,7 @@ package assistant
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -67,16 +68,15 @@ var territoryMaps = Tool{
 				"kind":         map[bool]string{true: "building", false: "houses"}[m.Type == "multi"],
 				"has_location": located,
 			}
-			numbers := make([]int, 0, len(floors))
+			numbers := slices.Sorted(maps.Keys(floors))
+			// The lowest floor with the most units stands for them all.
 			units, count := []string{}, 0
-			for floor, codes := range floors {
-				numbers = append(numbers, floor)
-				count += len(codes)
-				if len(codes) > len(units) {
-					units = codes
+			for _, floor := range numbers {
+				count += len(floors[floor])
+				if len(floors[floor]) > len(units) {
+					units = floors[floor]
 				}
 			}
-			slices.Sort(numbers)
 			row["homes"], row["units"] = count, compactUnits(units)
 			if m.Type == "multi" && len(numbers) > 0 {
 				lowest, top := numbers[0], numbers[len(numbers)-1]
@@ -98,9 +98,8 @@ var territoryMaps = Tool{
 	},
 }
 
-// compactUnits writes units in order, three or more consecutive whole numbers
-// of the same width as one range, so a building's units read as
-// "101-108, 110" and a long street stays short.
+// compactUnits writes three or more consecutive numbers of one width as a
+// range, "101 to 108", not "101-108": unit codes may hold a hyphen.
 func compactUnits(units []string) string {
 	var parts []string
 	for i := 0; i < len(units); {
@@ -116,7 +115,7 @@ func compactUnits(units []string) string {
 			}
 		}
 		if j-i >= 2 {
-			parts = append(parts, fmt.Sprintf("%s-%s", units[i], units[j]))
+			parts = append(parts, fmt.Sprintf("%s to %s", units[i], units[j]))
 		} else {
 			parts = append(parts, units[i:j+1]...)
 		}
