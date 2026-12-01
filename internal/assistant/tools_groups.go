@@ -285,10 +285,14 @@ var groupsTool = Tool{
 			if err != nil {
 				return Result{}, err
 			}
-			typed := nameWords(name)
+			kinds := make([]int, len(people))
+			for i, p := range people {
+				kinds[i] = strictKind(nameWords(name), nameWords(p.Name))
+			}
+			best := closest(kinds)
 			r := Result{Columns: []string{"name", "groups"}}
-			for _, p := range people {
-				if matchKind(typed, nameWords(p.Name)) != matchNone {
+			for i, p := range people {
+				if kinds[i] != matchNone && kinds[i] == best {
 					r.Rows = append(r.Rows, map[string]any{"name": p.Name, "groups": strings.Join(in[p.ID], ", ")})
 				}
 			}

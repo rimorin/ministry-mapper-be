@@ -76,6 +76,8 @@ func TestGroups_ListsMembersAndWhoIsWhere(t *testing.T) {
 	if got := column(r, "groups"); !slices.Equal(got, []any{"Group 2"}) {
 		t.Errorf("Alpha Admin's groups = %v", got)
 	}
+	// A likely typo is not taken for someone, as with links.
+	argErr(t, s, groupsTool, `{"group": null, "person": "Alpha Admn", "ungrouped": null}`, "no member is called")
 	r = run(t, s, groupsTool, `{"group": null, "person": null, "ungrouped": true}`)
 	if got := column(r, "name"); !slices.Equal(got, []any{"Alpha ReadOnly"}) {
 		t.Errorf("ungrouped = %v", got)
@@ -191,6 +193,18 @@ func TestGroupEdit_MovesCopiesCreatesAndDeletes(t *testing.T) {
 	argErr(t, s, proposeGroupEdit, `{"edits": [{"group": "2", "create": true, "rename_to": null, "add": [], "add_members_of": [], "remove": [], "remove_all": false, "delete": false}]}`, "already called")
 	argErr(t, s, proposeGroupEdit, `{"edits": [{"group": "group 2", "create": true, "rename_to": null, "add": [], "add_members_of": [], "remove": [], "remove_all": false, "delete": false}]}`, "already called")
 	argErr(t, s, proposeGroupEdit, `{"edits": [{"group": "Group 1", "create": false, "rename_to": "Group 2", "add": [], "add_members_of": [], "remove": [], "remove_all": false, "delete": false}]}`, "already called")
+	// A new spelling of a group's own name, and a deleted group's name taken
+	// by a new one, clash with nothing.
+	p = propose(t, s, proposeGroupEdit, `{"edits": [{"group": "Group 2", "create": false, "rename_to": "2", "add": [], "add_members_of": [], "remove": [], "remove_all": false, "delete": false}]}`)
+	if got := groupEdits(t, p)[0].Rename; got != "2" {
+		t.Errorf("own name respelled = %q", got)
+	}
+	p = propose(t, s, proposeGroupEdit, `{"edits": [
+		{"group": "Group 2", "create": true, "rename_to": null, "add": [], "add_members_of": [], "remove": [], "remove_all": false, "delete": false},
+		{"group": "Group 2", "create": false, "rename_to": null, "add": [], "add_members_of": [], "remove": [], "remove_all": false, "delete": true}]}`)
+	if edits = groupEdits(t, p); !edits[0].Create || !edits[1].Delete {
+		t.Errorf("replace a group: %+v", edits)
+	}
 	argErr(t, s, proposeGroupEdit, `{"edits": [{"group": "Group 1", "create": false, "rename_to": null, "add": ["Alpha Admin"], "add_members_of": [], "remove": [], "remove_all": false, "delete": true}]}`, "no other change")
 	argErr(t, s, proposeGroupEdit, `{"edits": [{"group": "Group 1", "create": false, "rename_to": null, "add": [], "add_members_of": [], "remove": [], "remove_all": false, "delete": false}]}`, "nothing to change")
 }

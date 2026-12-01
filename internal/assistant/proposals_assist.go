@@ -222,6 +222,16 @@ var proposeLinkRevoke = Tool{
 				return Result{}, err
 			}
 			links = matchingLinks(match, links)
+			// Taking back cannot be undone, so a loose fit to several people asks which.
+			if !slices.ContainsFunc(links, func(l openLink) bool { return eqFold(l.Publisher, match.name) }) {
+				holders := map[string]bool{}
+				for _, l := range links {
+					holders[strings.ToLower(strings.TrimSpace(l.Publisher))] = true
+				}
+				if len(holders) > 1 {
+					return Result{}, badArgs("that name fits %d people's links; ask the admin which one, by full name", len(holders))
+				}
+			}
 			// Without a map, shared links stay: taking one takes it from the others too.
 			if target == nil {
 				n := len(links)

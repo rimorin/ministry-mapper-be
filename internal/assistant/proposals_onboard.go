@@ -35,18 +35,17 @@ type accountRow struct {
 	kind     int
 }
 
-// onboardAccounts reads accounts for a name across the app, as Invite User
-// searches: the start of the name or the email, and accounts sharing a word
-// with the name. The asker and disabled accounts are included, so the card
-// can say it is them, or that the account cannot sign in.
+// onboardAccounts reads the accounts across the app whose name or email
+// starts with name, or whose name has a word starting with one of words. The
+// same name sorts first, so the cap never leaves it out.
 func onboardAccounts(s Scope, name string, words []string) ([]accountRow, error) {
-	params := dbx.Params{"congregation": s.CongregationID, "prefix": likePrefix(name)}
+	params := dbx.Params{"congregation": s.CongregationID, "prefix": likePrefix(name), "name": strings.TrimSpace(name)}
 	where := []string{`lower(u.email) LIKE lower({:prefix}) ESCAPE '\'`, `lower(u.name) LIKE lower({:prefix}) ESCAPE '\'`}
 	for i, w := range words {
 		if utf8.RuneCountInString(w) >= 2 {
 			key := "w" + string(rune('a'+i))
 			params[key] = w
-			where = append(where, "instr(lower(u.name), {:"+key+"}) > 0")
+			where = append(where, "instr(' ' || lower(u.name), ' ' || lower({:"+key+"})) > 0")
 		}
 	}
 	var rows []accountRow
@@ -57,7 +56,7 @@ func onboardAccounts(s Scope, name string, words []string) ([]accountRow, error)
 		                          WHEN 'read_only' THEN 2 ELSE 3 END LIMIT 1), '') AS role
 		FROM users u
 		WHERE (` + strings.Join(where, " OR ") + `)
-		ORDER BY lower(u.name)
+		ORDER BY lower(u.name) = lower({:name}) DESC, lower(u.name)
 		LIMIT ` + strconv.Itoa(maxOnboardScan)).Bind(params).All(&rows)
 	return rows, err
 }
