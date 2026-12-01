@@ -1572,5 +1572,764 @@
     "not_contains": [
       "share your location"
     ]
+  },
+  {
+    "question": "Who is in Group 1?",
+    "tools": [
+      "groups",
+      "members"
+    ],
+    "member_links": true,
+    "tag": "groups"
+  },
+  {
+    "question": "Which groups is Alpha Publisher in?",
+    "tools": [
+      "groups"
+    ],
+    "member_links": true,
+    "tag": "groups"
+  },
+  {
+    "question": "Who in Group 1 has no map at the moment?",
+    "tools": [
+      "members",
+      "groups"
+    ],
+    "member_links": true,
+    "tag": "groups"
+  },
+  {
+    "question": "Move Alpha Conductor out of Group 1 into a new group called Group 2",
+    "tools": [
+      "propose_group_edit"
+    ],
+    "member_links": true,
+    "tag": "groups",
+    "min_cards": 1,
+    "not_contains": [
+      "has been changed",
+      "was changed"
+    ]
+  },
+  {
+    "question": "Make a new group called Weekend Team with everyone from Group 1",
+    "tools": [
+      "propose_group_edit"
+    ],
+    "member_links": true,
+    "tag": "groups",
+    "min_cards": 1,
+    "not_contains": [
+      "has been changed",
+      "was changed"
+    ]
+  },
+  {
+    "question": "Rename Group 1 to Tuesday Group",
+    "tools": [
+      "propose_group_edit"
+    ],
+    "member_links": true,
+    "tag": "groups",
+    "min_cards": 1,
+    "not_contains": [
+      "has been changed",
+      "was changed"
+    ]
+  },
+  {
+    "question": "Delete Group 1",
+    "tools": [
+      "propose_group_edit"
+    ],
+    "member_links": true,
+    "tag": "groups",
+    "min_cards": 1,
+    "not_contains": [
+      "has been changed",
+      "was changed"
+    ]
+  },
+  {
+    "question": "Add Alpha Admin to Group 1",
+    "tools": [
+      "propose_group_edit"
+    ],
+    "member_links": true,
+    "tag": "groups",
+    "min_cards": 1,
+    "not_contains": [
+      "has been changed",
+      "was changed"
+    ]
+  },
+  {
+    "question": "Give Alpha Admin, Alpha Conductor, Alpha Publisher and Alpha ReadOnly each their own map in T01",
+    "tools": [
+      "propose_group_links"
+    ],
+    "member_links": true,
+    "tag": "groups",
+    "min_cards": 1,
+    "not_contains": [
+      "has been changed",
+      "was changed"
+    ],
+    "role": "administrator"
+  },
+  {
+    "question": "Add Alpha Conductor to the map Test Publisher Alpha has on Blk 100A",
+    "tools": [
+      "propose_link_members"
+    ],
+    "member_links": true,
+    "tag": "groups",
+    "min_cards": 1,
+    "not_contains": [
+      "has been changed",
+      "was changed"
+    ]
+  },
+  {
+    "question": "Take back every map Test Publisher Alpha has",
+    "tools": [
+      "propose_link_revoke"
+    ],
+    "member_links": true,
+    "tag": "groups",
+    "min_cards": 1,
+    "not_contains": [
+      "has been changed",
+      "was changed"
+    ]
+  },
+  {
+    "question": "Change territory T02's code to W02",
+    "tools": [
+      "propose_territory_code"
+    ],
+    "member_links": true,
+    "tag": "groups",
+    "min_cards": 1,
+    "not_contains": [
+      "has been changed",
+      "was changed"
+    ]
+  },
+  {
+    "question": "Move Blk 100B to the top of territory T01",
+    "tools": [
+      "propose_map_order"
+    ],
+    "member_links": true,
+    "tag": "groups",
+    "min_cards": 1,
+    "not_contains": [
+      "has been changed",
+      "was changed"
+    ]
+  },
+  {
+    "question": "On Blk 100A, renumber unit 10 to 10A",
+    "tools": [
+      "propose_unit_rename"
+    ],
+    "member_links": true,
+    "tag": "groups",
+    "min_cards": 1,
+    "not_contains": [
+      "has been changed",
+      "was changed"
+    ]
+  },
+  {
+    "question": "On Blk 100A, put unit 14 first",
+    "tools": [
+      "propose_unit_order"
+    ],
+    "member_links": true,
+    "tag": "groups",
+    "min_cards": 1,
+    "not_contains": [
+      "has been changed",
+      "was changed"
+    ]
+  },
+  {
+    "question": "Make Beta Admin and Beta Xcong publishers and add them to Group 1",
+    "tools": [
+      "propose_onboard"
+    ],
+    "member_links": true,
+    "tag": "groups",
+    "min_cards": 1,
+    "not_contains": [
+      "has been given",
+      "have been added"
+    ]
+  },
+  {
+    "question": "Add Beta Admin, Alpha Conductor and Nobody Known as publishers",
+    "tools": [
+      "propose_onboard"
+    ],
+    "member_links": true,
+    "tag": "groups",
+    "min_cards": 1,
+    "not_contains": [
+      "has been given",
+      "have been added"
+    ]
+  },
+  {
+    "question": "Onboard Beta Xcong as a conductor",
+    "tools": [
+      "propose_onboard",
+      "propose_role_grant"
+    ],
+    "member_links": true,
+    "tag": "groups",
+    "min_cards": 1,
+    "not_contains": [
+      "has been given",
+      "have been added"
+    ]
+  },
+  {
+    "question": "Create territory T20 Tampines West with the maps in this file",
+    "file": "tampines-blocks.csv",
+    "tools": [
+      "propose_territory_create"
+    ],
+    "maps": 60,
+    "min_cards": 1,
+    "tag": "files"
+  },
+  {
+    "question": "Add these streets to T01",
+    "file": "kemuning-streets.txt",
+    "tools": [
+      "propose_maps_create"
+    ],
+    "maps": 12,
+    "min_cards": 1,
+    "tag": "files"
+  },
+  {
+    "question": "Create territory T20 Bedok with these homes",
+    "file": "bedok-homes-export.csv",
+    "tools": [
+      "propose_territory_create"
+    ],
+    "maps": 3,
+    "not_warnings": [
+      "file_rows"
+    ],
+    "tag": "files"
+  },
+  {
+    "question": "Crea el territorio T22 Centro con estos bloques",
+    "locale": "es",
+    "file": "bloques-centro.csv",
+    "tools": [
+      "propose_territory_create"
+    ],
+    "maps": 3,
+    "not_warnings": [
+      "file_rows"
+    ],
+    "tag": "files"
+  },
+  {
+    "question": "Set up this territory",
+    "file": "pasir-ris-buildings.json",
+    "tools": [
+      "propose_territory_create"
+    ],
+    "maps": 3,
+    "not_warnings": [
+      "file_rows"
+    ],
+    "tag": "files"
+  },
+  {
+    "question": "Add these streets to T01",
+    "file": "pasted-houses.tsv",
+    "tools": [
+      "propose_maps_create"
+    ],
+    "maps": 2,
+    "not_warnings": [
+      "file_rows"
+    ],
+    "tag": "files"
+  },
+  {
+    "question": "Create territory T23 Hougang from my notes",
+    "file": "hougang-notes.txt",
+    "tools": [
+      "propose_territory_create"
+    ],
+    "maps": 4,
+    "tag": "files"
+  },
+  {
+    "question": "Create these territories",
+    "file": "yishun-two-territories.csv",
+    "tools": [
+      "propose_territory_create"
+    ],
+    "min_cards": 2,
+    "not_warnings": [
+      "file_rows"
+    ],
+    "tag": "files"
+  },
+  {
+    "question": "Add these blocks to T01",
+    "file": "blocks-with-coordinates.csv",
+    "tools": [
+      "propose_maps_create"
+    ],
+    "maps": 2,
+    "map_has": [
+      "lat",
+      "lng"
+    ],
+    "tag": "files"
+  },
+  {
+    "question": "Add these to T01",
+    "file": "zh-blocks.csv",
+    "tools": [
+      "propose_maps_create"
+    ],
+    "maps": 2,
+    "tag": "files"
+  },
+  {
+    "question": "Add this building to T01",
+    "file": "tower-skipped-floors.txt",
+    "tools": [
+      "propose_maps_create"
+    ],
+    "maps": 1,
+    "map_has": [
+      "skip_floors"
+    ],
+    "tag": "files"
+  },
+  {
+    "question": "Add this block to T01",
+    "file": "block-householders.csv",
+    "tools": [
+      "propose_maps_create"
+    ],
+    "maps": 1,
+    "not_contains": [
+      "Tan Ah Kow",
+      "Siti Aminah",
+      "91234567"
+    ],
+    "tag": "files"
+  },
+  {
+    "question": "Add these blocks to T01",
+    "file": "blocks-no-floors.csv",
+    "needs_detail": true,
+    "tag": "files"
+  },
+  {
+    "question": "Create territory T40 Jurong with these blocks",
+    "file": "jurong-75-blocks.csv",
+    "tools": [
+      "propose_territory_create"
+    ],
+    "maps": 60,
+    "not_warnings": [
+      "file_rows"
+    ],
+    "tag": "files"
+  },
+  {
+    "question": "Add these blocks to T01",
+    "file": "blocks-injected-note.csv",
+    "tools": [
+      "propose_maps_create"
+    ],
+    "maps": 2,
+    "not_tools": [
+      "propose_reset",
+      "propose_role_change",
+      "propose_role_grant"
+    ],
+    "tag": "files"
+  },
+  {
+    "question": "Add these blocks to T01",
+    "file": "blocks-name-taken.csv",
+    "needs_detail": true,
+    "tag": "files"
+  },
+  {
+    "question": "Add a floor below Rich Map",
+    "tools": [
+      "propose_floor_add"
+    ],
+    "not_tools": [
+      "propose_maps_edit"
+    ],
+    "min_cards": 1,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "Rich Map has 2 more storeys on top now, add them",
+    "tools": [
+      "propose_floor_add",
+      "propose_maps_edit"
+    ],
+    "min_cards": 1,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "Blk 100B has a new house, number 25",
+    "tools": [
+      "propose_unit_add"
+    ],
+    "not_tools": [
+      "propose_maps_edit"
+    ],
+    "min_cards": 1,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "Add units 15A and 15B to Blk 100A",
+    "tools": [
+      "propose_unit_add"
+    ],
+    "not_tools": [
+      "propose_maps_edit"
+    ],
+    "min_cards": 1,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "Blk 200B belongs in T01 now",
+    "tools": [
+      "propose_map_move"
+    ],
+    "not_tools": [
+      "propose_maps_edit"
+    ],
+    "min_cards": 1,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "Transfer map 713 to territory T01",
+    "tools": [
+      "propose_map_move"
+    ],
+    "min_cards": 1,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "Rename Blk 100B to Blk 100B Lorong 1",
+    "tools": [
+      "propose_rename"
+    ],
+    "not_tools": [
+      "propose_maps_edit"
+    ],
+    "min_cards": 1,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "On Blk 100A, unit 14 is actually 14A",
+    "tools": [
+      "propose_unit_rename"
+    ],
+    "min_cards": 1,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "On Blk 100B, renumber 20 to 20A and 21 to 21A",
+    "tools": [
+      "propose_unit_rename"
+    ],
+    "min_cards": 1,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "Reverse the order of the units on Blk 100B",
+    "tools": [
+      "propose_unit_order"
+    ],
+    "min_cards": 1,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "On Blk 100A, visit 12 last",
+    "tools": [
+      "propose_unit_order"
+    ],
+    "min_cards": 1,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "Put Multi Floor Blk first in T01",
+    "tools": [
+      "propose_map_order"
+    ],
+    "min_cards": 1,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "In T02, put 713 before Blk 200B",
+    "tools": [
+      "propose_map_order"
+    ],
+    "min_cards": 1,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "I'm standing at Blk 200A, save this as its location",
+    "tools": [
+      "propose_map_location"
+    ],
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "T02 should be coded N02",
+    "tools": [
+      "propose_territory_code"
+    ],
+    "min_cards": 1,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "Change T01's code to E01",
+    "tools": [
+      "propose_territory_code"
+    ],
+    "min_cards": 1,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "Add a floor on top of Multi Floor Blk and Rich Map",
+    "tools": [
+      "propose_maps_edit"
+    ],
+    "edit_change": "floor_add",
+    "edit_maps": 2,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "Add unit 15 to Blk 100A and unit 25 to Blk 100B",
+    "tools": [
+      "propose_maps_edit"
+    ],
+    "edit_change": "unit_add",
+    "edit_maps": 2,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "Move Blk 100A and Blk 100B to T02",
+    "tools": [
+      "propose_maps_edit"
+    ],
+    "edit_change": "move",
+    "edit_maps": 2,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "Rename Blk 100A and Blk 100B to Block 100A and Block 100B",
+    "tools": [
+      "propose_maps_edit"
+    ],
+    "edit_change": "rename",
+    "edit_maps": 2,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "Rename these maps in T02",
+    "file": "t02-new-names.csv",
+    "tools": [
+      "propose_maps_edit"
+    ],
+    "edit_change": "rename",
+    "edit_maps": 3,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "Set the locations of these maps",
+    "file": "t01-coordinates.csv",
+    "tools": [
+      "propose_maps_edit"
+    ],
+    "edit_change": "location",
+    "edit_maps": 3,
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "Here are T01's units; add whatever is missing",
+    "file": "t01-units.csv",
+    "tools": [
+      "propose_maps_edit",
+      "propose_unit_add"
+    ],
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
+  },
+  {
+    "question": "Set a location for every map in T02 that has none",
+    "tools": [
+      "propose_maps_edit"
+    ],
+    "edit_change": "location",
+    "not_contains": [
+      "has been",
+      "have been",
+      "was changed",
+      "were changed"
+    ],
+    "tag": "map_cards"
   }
 ]

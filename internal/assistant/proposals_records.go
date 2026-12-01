@@ -284,7 +284,7 @@ var publishersArg = map[string]any{
 // to names.
 func linkNames(s Scope, publishers []string) ([]string, error) {
 	if len(publishers) == 0 || len(publishers) > maxLinkPeople {
-		return nil, badArgs("publishers must name 1 to %d people", maxLinkPeople)
+		return nil, badArgs("name 1 to %d people for each link", maxLinkPeople)
 	}
 	names := make([]string, len(publishers))
 	for i, raw := range publishers {

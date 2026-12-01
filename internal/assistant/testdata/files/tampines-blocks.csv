@@ -1,0 +1,61 @@
+Block,Street,Floors,Units,Notes
+Blk 501,Tampines St 51,2-13,501-510,
+Blk 502,Tampines St 52,2-10,501-508,
+Blk 503,Tampines Ave 5,2-12,"301, 302, 303, 304",lift lobby B
+Blk 504,Tampines St 53,2-10,501 to 504,lift lobby B
+Blk 505,Tampines St 51,2-10,501-506,multi-storey carpark next door
+Blk 506,Tampines St 52,3-10,101-104,
+Blk 507,Tampines Ave 5,2-12,101-110,multi-storey carpark next door
+Blk 508,Tampines St 53,2-10,101-106,multi-storey carpark next door
+Blk 509,Tampines St 51,2-12,501 to 504,
+Blk 510,Tampines St 52,2-10,"501, 502, 503, 504, 505, 506, 507, 508, 509, 510",multi-storey carpark next door
+Blk 511,Tampines Ave 5,2-16,501-510,lift lobby B
+Blk 512,Tampines St 53,2-13,101-106,
+Blk 513,Tampines St 51,2-10,301-310,lift lobby B
+Blk 514,Tampines St 52,2-13,501 to 504,lift lobby B
+Blk 515,Tampines Ave 5,2-12,301-306,lift lobby B
+Blk 516,Tampines St 53,2-10,301-308,
+Blk 517,Tampines St 51,3-16,"101, 102, 103, 104",
+Blk 518,Tampines St 52,2-16,501-504,
+Blk 519,Tampines Ave 5,2-16,501 to 510,
+Blk 520,Tampines St 53,3-10,101-108,multi-storey carpark next door
+Blk 521,Tampines St 51,3-10,101-104,
+Blk 522,Tampines St 52,2-12,301-310,lift lobby B
+Blk 523,Tampines Ave 5,2-10,301-310,multi-storey carpark next door
+Blk 524,Tampines St 53,2-13,501 to 510,
+Blk 525,Tampines St 51,2-16,101-110,
+Blk 526,Tampines St 52,2-10,101-106,
+Blk 527,Tampines Ave 5,3-10,301-306,
+Blk 528,Tampines St 53,2-10,501-510,
+Blk 529,Tampines St 51,2-13,301 to 304,multi-storey carpark next door
+Blk 530,Tampines St 52,3-16,301-310,
+Blk 531,Tampines Ave 5,3-16,"101, 102, 103, 104",
+Blk 532,Tampines St 53,3-12,101-106,
+Blk 533,Tampines St 51,2-10,501-504,
+Blk 534,Tampines St 52,2-10,101 to 104,
+Blk 535,Tampines Ave 5,2-16,301-308,multi-storey carpark next door
+Blk 536,Tampines St 53,3-13,101-104,lift lobby B
+Blk 537,Tampines St 51,3-16,301-310,
+Blk 538,Tampines St 52,2-12,"501, 502, 503, 504, 505, 506, 507, 508",
+Blk 539,Tampines Ave 5,2-16,101 to 104,multi-storey carpark next door
+Blk 540,Tampines St 53,2-13,501-504,
+Blk 541,Tampines St 51,2-10,101-108,
+Blk 542,Tampines St 52,2-12,501-506,
+Blk 543,Tampines Ave 5,3-12,101-106,multi-storey carpark next door
+Blk 544,Tampines St 53,2-16,101 to 104,
+Blk 545,Tampines St 51,2-16,"501, 502, 503, 504, 505, 506",multi-storey carpark next door
+Blk 546,Tampines St 52,3-13,301-308,
+Blk 547,Tampines Ave 5,2-12,301-306,
+Blk 548,Tampines St 53,2-13,501-510,multi-storey carpark next door
+Blk 549,Tampines St 51,3-10,501 to 508,
+Blk 550,Tampines St 52,3-10,301-306,
+Blk 551,Tampines Ave 5,2-16,501-504,lift lobby B
+Blk 552,Tampines St 53,3-16,"501, 502, 503, 504",
+Blk 553,Tampines St 51,2-12,101-104,multi-storey carpark next door
+Blk 554,Tampines St 52,2-16,501 to 510,
+Blk 555,Tampines Ave 5,2-12,101-104,
+Blk 556,Tampines St 53,3-12,101-106,
+Blk 557,Tampines St 51,2-13,501-508,
+Blk 558,Tampines St 52,2-13,101-110,
+Blk 559,Tampines Ave 5,3-13,501 to 510,
+Blk 560,Tampines St 53,2-12,101-110,multi-storey carpark next door

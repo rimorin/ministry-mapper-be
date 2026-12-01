@@ -134,7 +134,7 @@ func TestAsk_GivesALaterQuestionTheWholeReading(t *testing.T) {
 	app := newTestApp(t)
 	_, err := Ask(context.Background(), chat, scopeFor(t, app, alphaCong), Request{
 		Question: "Add it as a new map",
-		History:  []Turn{{Question: "What block is this?", Photo: note, Answer: "A block of 25 floors."}},
+		History:  []Turn{{Question: "What block is this?", Attached: note, Answer: "A block of 25 floors."}},
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -23,10 +23,11 @@ func TestPolicy_FollowsTheScreens(t *testing.T) {
 	}
 	want := map[string][]string{
 		roleReadOnly: {"activity", "calculate", "data_quality", "feedback", "find_places",
-			"homes", "map_details", "map_overview", "maps_near", "territory_overview",
+			"homes", "map_details", "map_overview", "maps_near", "territory_maps", "territory_overview",
 			"territory_rounds"},
-		roleConductor: {"assignments", "change_history", "congregation_settings", "members", "propose_home_update",
-			"propose_homes_status", "propose_link_revoke", "propose_quick_link", "propose_share_link", "propose_tries_reset", "who_worked"},
+		roleConductor: {"assignments", "change_history", "congregation_settings", "groups", "members", "propose_group_links",
+			"propose_home_update", "propose_homes_status", "propose_link_members", "propose_link_revoke", "propose_quick_link",
+			"propose_share_link", "propose_tries_reset", "who_worked"},
 	}
 	for role, names := range want {
 		var got []string

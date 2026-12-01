@@ -48,6 +48,8 @@ type namePattern struct {
 	re   *regexp.Regexp
 	// oneWord is set when the name is a single word once titles are dropped.
 	oneWord bool
+	// key is the name's longest word in lower case.
+	key string
 }
 
 func newNameMask(names []string) nameMask {
@@ -73,13 +75,24 @@ func newNameMask(names []string) nameMask {
 		if len(strings.Fields(name)) > 1 {
 			pattern = `(?i)` + pattern
 		}
-		mask = append(mask, namePattern{name: name, re: regexp.MustCompile(pattern), oneWord: len(nameWords(name)) < 2})
+		key := ""
+		for _, w := range strings.Fields(strings.ToLower(name)) {
+			if len(w) > len(key) {
+				key = w
+			}
+		}
+		mask = append(mask, namePattern{name: name, re: regexp.MustCompile(pattern), oneWord: len(nameWords(name)) < 2, key: key})
 	}
 	return mask
 }
 
 func (mask nameMask) apply(text string, people *pseudonyms) string {
+	// Skipping names whose key is absent keeps a long attached file fast.
+	lower := strings.ToLower(text)
 	for _, n := range mask {
+		if !strings.Contains(lower, n.key) {
+			continue
+		}
 		var out strings.Builder
 		last := 0
 		for _, m := range n.re.FindAllStringIndex(text, -1) {
@@ -90,8 +103,12 @@ func (mask nameMask) apply(text string, people *pseudonyms) string {
 			out.WriteString(people.token(n.name))
 			last = m[1]
 		}
+		if last == 0 {
+			continue
+		}
 		out.WriteString(text[last:])
 		text = out.String()
+		lower = strings.ToLower(text)
 	}
 	return text
 }

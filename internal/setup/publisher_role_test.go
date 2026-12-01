@@ -108,6 +108,8 @@ func TestPublisher_StaffSurfacesAreRefused(t *testing.T) {
 			`{"map":"testmapalpha01a","congregation":"testcongalpha01","user":"testuseralpha04","type":"normal","publisher":"Me","expiry_date":"2099-01-01 00:00:00.000Z"}`, 403},
 		{"link members change", http.MethodPost, "/assignment/assignees",
 			`{"assignment":"testassignalpha01","assignees":["testuseralpha04"]}`, 403},
+		{"unit rename", http.MethodPost, "/map/code/rename",
+			`{"map":"testmapalpha01a","from":"10","to":"10A"}`, 403},
 		{"link delete", http.MethodDelete, "/api/collections/assignments/records/testassignalpha01", "", 403},
 		{"role create", http.MethodPost, "/api/collections/roles/records",
 			`{"user":"testuseralpha04","congregation":"testcongalpha01","role":"administrator"}`, 403},

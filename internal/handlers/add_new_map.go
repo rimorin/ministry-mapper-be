@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"regexp"
+	"slices"
 	"strings"
 
 	"ganigeorgiev.com/pocketbase/dbx"
@@ -23,6 +24,8 @@ type NewMapRequest struct {
 	// homes only from the 2nd floor up. Floor 0 is skipped, as when a floor
 	// is added below floor 1.
 	StartFloor *int `json:"start_floor"`
+	// SkipFloors are floors a building lacks, such as 4 and 13; Floors still counts them.
+	SkipFloors []int `json:"skip_floors"`
 }
 
 // Limits well above the largest real maps (48 floors, 322 units on one
@@ -45,6 +48,23 @@ func mapFloors(start, count int) []int {
 		}
 	}
 	return floors
+}
+
+// withoutFloors leaves skip out of floors, refusing a floor not there, a
+// repeat, or skipping them all.
+func withoutFloors(floors, skip []int) ([]int, error) {
+	skipped := make(map[int]bool, len(skip))
+	for _, f := range skip {
+		if skipped[f] || !slices.Contains(floors, f) {
+			return nil, fmt.Errorf("skip_floors must list floors of the map, each once")
+		}
+		skipped[f] = true
+	}
+	kept := slices.DeleteFunc(slices.Clone(floors), func(f int) bool { return skipped[f] })
+	if len(kept) == 0 {
+		return nil, fmt.Errorf("skip_floors must leave at least one floor")
+	}
+	return kept, nil
 }
 
 func HandleNewMap(c *core.RequestEvent, app core.App) error {
@@ -102,12 +122,16 @@ func HandleNewMap(c *core.RequestEvent, app core.App) error {
 	if mapType == "single" && startFloor != 1 {
 		return apis.NewBadRequestError("A single map has no start floor", nil)
 	}
+	levels, err := withoutFloors(mapFloors(startFloor, floors), data.SkipFloors)
+	if err != nil {
+		return apis.NewBadRequestError(err.Error(), nil)
+	}
 
 	sequenceArray := strings.Split(data.Sequence, ",")
 	if len(sequenceArray) > maxUnitsPerFloor {
 		return apis.NewBadRequestError(fmt.Sprintf("A map may have at most %d units per floor", maxUnitsPerFloor), nil)
 	}
-	if len(sequenceArray)*floors > maxMapHomes {
+	if len(sequenceArray)*len(levels) > maxMapHomes {
 		return apis.NewBadRequestError(fmt.Sprintf("A map may have at most %d homes", maxMapHomes), nil)
 	}
 	seen := make(map[string]bool, len(sequenceArray))
@@ -169,7 +193,7 @@ func HandleNewMap(c *core.RequestEvent, app core.App) error {
 
 		createdBy := c.Auth.GetString("name")
 
-		for _, floor := range mapFloors(startFloor, floors) {
+		for _, floor := range levels {
 			for index, seq := range sequenceArray {
 				address := createNewAddressRecord(addressCollection, seq, territory, floor, index, mapRecord.Id, congregation, createdBy)
 				if err := txApp.SaveNoValidate(address); err != nil {

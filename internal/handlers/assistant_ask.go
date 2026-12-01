@@ -32,9 +32,15 @@ const (
 	// all pass the daily caps, which count only questions already logged.
 	maxQuestionsAtOnce = 2
 	assistantTimeout   = 90 * time.Second
+	// assistantFileTimeout leaves time to write a card of many maps from a file.
+	assistantFileTimeout = 180 * time.Second
 	// maxLoggedAnswerRunes fits the answer field of assistant_questions.
 	maxLoggedAnswerRunes = 5000
 )
+
+// AssistantKeepalive is how often a "ping" event goes out, as Cloudflare drops
+// a connection silent for about 100 s. A variable so tests can shorten it.
+var AssistantKeepalive = 20 * time.Second
 
 type assistantAskRequest struct {
 	Congregation string            `json:"congregation"`
@@ -52,6 +58,8 @@ type assistantAskRequest struct {
 	Conversation string `json:"conversation"`
 	// Image is a photo to read, as a data URL the panel has already made smaller.
 	Image string `json:"image"`
+	// File is a text file to read, such as a CSV.
+	File *assistant.File `json:"file"`
 	// Location is the admin's position, sent only after they chose to share it.
 	Location *struct {
 		Lat float64 `json:"lat"`
@@ -97,6 +105,9 @@ func HandleAssistantAsk(c *core.RequestEvent, app core.App, enabled func(userID,
 
 	if req.Image != "" && !assistant.ValidImage(req.Image) {
 		return apis.NewBadRequestError("image must be a JPEG, PNG or WebP within the size limit", nil)
+	}
+	if req.File != nil && (req.Image != "" || !assistant.ValidFile(*req.File)) {
+		return apis.NewBadRequestError("file must be one CSV, TSV, TXT or JSON text file within the size limit, without a photo", nil)
 	}
 
 	var origin *assistant.Location
@@ -159,23 +170,49 @@ func HandleAssistantAsk(c *core.RequestEvent, app core.App, enabled func(userID,
 	// The answer streams as newline-delimited JSON: a "step" event as each query
 	// function finishes, "delta" events as the answer is written ("reset"
 	// withdraws them), then one "done" event with the full response, which
-	// replaces the streamed text. Every refusal above is a plain JSON error, sent
-	// before the stream starts.
+	// replaces the streamed text; "ping" events keep a quiet stream open. Every
+	// refusal above is a plain JSON error, sent before the stream starts.
 	c.Response.Header().Set("Content-Type", "application/x-ndjson")
 	c.Response.Header().Set("Cache-Control", "no-cache")
 	c.Response.Header().Set("X-Accel-Buffering", "no") // keep proxies from holding events back
 	c.Response.WriteHeader(http.StatusOK)
+	var writing sync.Mutex
 	send := func(event assistantEvent) {
 		line, err := json.Marshal(event)
 		if err != nil {
 			log.Printf("assistant: encode event: %v", err)
 			return
 		}
+		writing.Lock()
+		defer writing.Unlock()
 		_, _ = c.Response.Write(append(line, '\n'))
 		_ = c.Flush()
 	}
+	// Waited for before returning, so no ping is written after the response.
+	answered, stopped := make(chan struct{}), make(chan struct{})
+	defer func() {
+		close(answered)
+		<-stopped
+	}()
+	go func() {
+		defer close(stopped)
+		tick := time.NewTicker(AssistantKeepalive)
+		defer tick.Stop()
+		for {
+			select {
+			case <-answered:
+				return
+			case <-tick.C:
+				send(assistantEvent{Type: "ping"})
+			}
+		}
+	}()
 
-	ctx, cancel := context.WithTimeout(c.Request.Context(), assistantTimeout)
+	timeout := assistantTimeout
+	if req.File != nil {
+		timeout = assistantFileTimeout
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)
 	defer cancel()
 	scope := assistant.Scope{App: app, CongregationID: req.Congregation, Location: location, Now: time.Now(),
 		Locale: req.Locale, Origin: origin, UserID: c.Auth.Id, Role: role, MemberLinks: req.MemberLinks}
@@ -184,7 +221,7 @@ func HandleAssistantAsk(c *core.RequestEvent, app core.App, enabled func(userID,
 	}
 	resp, err := assistant.Ask(ctx, chat, scope,
 		assistant.Request{
-			Question: req.Question, History: history, People: req.People, Image: req.Image,
+			Question: req.Question, History: history, People: req.People, Image: req.Image, File: req.File,
 			OnStep:  func(step assistant.Step) { send(assistantEvent{Type: "step", Step: &step}) },
 			OnText:  func(text string) { send(assistantEvent{Type: "delta", Text: text}) },
 			OnReset: func() { send(assistantEvent{Type: "reset"}) },
@@ -215,8 +252,9 @@ func HandleAssistantAsk(c *core.RequestEvent, app core.App, enabled func(userID,
 }
 
 // questionWeight is what a logged question counts toward the daily caps: a
-// question with a photo makes a second model call to read it, so it counts twice.
-const questionWeight = `(1 + (COALESCE(tools, '') LIKE '%"read_image"%'))`
+// photo makes a second model call and a file sends a whole file, so each
+// counts twice.
+const questionWeight = `(1 + (COALESCE(tools, '') LIKE '%"read_image"%') + (COALESCE(tools, '') LIKE '%"read_file"%'))`
 
 // questionsRunning counts each person's questions still being answered.
 var questionsRunning = struct {
@@ -277,10 +315,11 @@ func loggedHistory(app core.App, conversationID, userID, congregationID, locale 
 				answer += " " + note
 			}
 		}
-		// The photo is never kept, so a follow-up works from its logged reading.
+		// The photo and file are never kept, so a follow-up gets their notes.
 		var steps []assistant.Step
 		_ = json.Unmarshal([]byte(rows[i].Steps), &steps)
-		turns = append(turns, assistant.Turn{Question: rows[i].Question, Photo: assistant.PhotoNote(steps), Answer: answer})
+		turns = append(turns, assistant.Turn{Question: rows[i].Question,
+			Attached: assistant.PhotoNote(steps) + assistant.FileNote(steps), Answer: answer})
 	}
 	return turns, nil
 }

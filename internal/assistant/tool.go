@@ -70,6 +70,8 @@ type Tool struct {
 	// PersonColumns name the columns holding people's names. The model sees them
 	// as tokens such as Person QXWBKDMR and the answer is translated back before it reaches the admin.
 	PersonColumns []string
+	// PersonListColumns hold names joined with ", ", each tokened as in PersonColumns.
+	PersonListColumns []string
 	// TextColumns name the columns holding text people wrote, such as notes.
 	// Names of known people inside them are replaced with tokens too.
 	TextColumns []string

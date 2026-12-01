@@ -307,6 +307,61 @@ func TestHandleNewMap(t *testing.T) {
 				}
 			},
 		},
+		{
+			Name:   "a building can leave out floors it does not have",
+			Method: http.MethodPost,
+			URL:    "/map/add",
+			Body: strings.NewReader(`{
+				"territory":    "testterralpha01",
+				"congregation": "testcongalpha01",
+				"type":         "multi",
+				"floors":       6,
+				"skip_floors":  [4, 5],
+				"name":         "Tower 888 Test",
+				"coordinates":  "1.3714,103.8494",
+				"sequence":     "1,2"
+			}`),
+			Headers: map[string]string{
+				"Content-Type":  "application/json",
+				"Authorization": adminToken,
+			},
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  http.StatusOK,
+			ExpectedContent: []string{`"type":"multi"`},
+			AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
+				var floors []int
+				err := app.DB().NewQuery(`SELECT DISTINCT a.floor FROM addresses a JOIN maps m ON m.id = a.map
+					WHERE m.description = 'Tower 888 Test' ORDER BY a.floor`).Column(&floors)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if fmt.Sprint(floors) != "[1 2 3 6]" {
+					t.Fatalf("floors = %v, want [1 2 3 6]", floors)
+				}
+			},
+		},
+		{
+			Name:   "a skipped floor must be one of the map's floors",
+			Method: http.MethodPost,
+			URL:    "/map/add",
+			Body: strings.NewReader(`{
+				"territory":    "testterralpha01",
+				"congregation": "testcongalpha01",
+				"type":         "multi",
+				"floors":       3,
+				"skip_floors":  [7],
+				"name":         "Tower 889 Test",
+				"coordinates":  "1.3714,103.8494",
+				"sequence":     "1,2"
+			}`),
+			Headers: map[string]string{
+				"Content-Type":  "application/json",
+				"Authorization": adminToken,
+			},
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  http.StatusBadRequest,
+			ExpectedContent: []string{"must list floors of the map"},
+		},
 	}
 
 	for _, scenario := range scenarios {

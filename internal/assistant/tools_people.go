@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"ganigeorgiev.com/pocketbase/dbx"
@@ -71,19 +72,22 @@ var members = Tool{
 		"to give the rest a map: pass each person's token to the link function as it is. It lists nobody where " +
 		"links are not given to accounts.",
 	PersonColumns: []string{"name"},
+	TextColumns:   []string{"groups"},
 	Params: object(map[string]any{
 		"without_link": nullable("boolean", "True for only members holding no open link."),
 		"territory":    nullable("string", "Count only links in this territory code, or null for every territory."),
+		"group":        nullable("string", "Only the members of this group, by its name as the admin wrote it."),
 	}),
 	Run: func(s Scope, raw json.RawMessage) (Result, error) {
 		var args struct {
 			WithoutLink *bool   `json:"without_link"`
 			Territory   *string `json:"territory"`
+			Group       *string `json:"group"`
 		}
 		if err := decodeArgs(raw, &args); err != nil {
 			return Result{}, err
 		}
-		r := Result{Columns: []string{"name", "role", "open_links", "maps"}}
+		r := Result{Columns: []string{"name", "role", "groups", "open_links", "maps"}}
 		if !s.MemberLinks {
 			r.Note = "This congregation does not give links to members' accounts."
 			return r, nil
@@ -93,19 +97,23 @@ var members = Tool{
 			return Result{}, err
 		}
 		// The same accounts a link's names are matched to (see matchMembers).
-		var people []struct {
-			ID   string `db:"id"`
-			Name string `db:"name"`
-			Role string `db:"role"`
-		}
-		err = s.App.DB().NewQuery(`
-			SELECT u.id, u.name, MIN(r.role) AS role FROM roles r JOIN users u ON u.id = r.user
-			WHERE r.congregation = {:congregation} AND u.disabled = FALSE AND TRIM(COALESCE(u.name, '')) != ''
-			GROUP BY u.id ORDER BY lower(u.name), u.id
-		`).Bind(dbx.Params{"congregation": s.CongregationID}).All(&people)
+		people, err := congregationMembers(s)
 		if err != nil {
 			return Result{}, err
 		}
+		groups, err := congregationGroups(s)
+		if err != nil {
+			return Result{}, err
+		}
+		var only *group
+		if given(args.Group) {
+			g, err := findGroup(s, groups, *args.Group)
+			if err != nil {
+				return Result{}, err
+			}
+			only = &g
+		}
+		in := groupsOf(groups)
 		var held []struct {
 			User string `db:"user"`
 			Map  string `db:"map"`
@@ -129,8 +137,12 @@ var members = Tool{
 			if args.WithoutLink != nil && *args.WithoutLink && len(links) > 0 {
 				continue
 			}
+			if only != nil && !slices.Contains(only.Members, p.ID) {
+				continue
+			}
 			r.Rows = append(r.Rows, map[string]any{
-				"name": p.Name, "role": p.Role, "open_links": len(links), "maps": strings.Join(links, ", "),
+				"name": p.Name, "role": p.Role, "groups": strings.Join(in[p.ID], ", "),
+				"open_links": len(links), "maps": strings.Join(links, ", "),
 			})
 		}
 		return truncate(r, maxLimit), nil

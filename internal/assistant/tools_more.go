@@ -29,19 +29,14 @@ func withinDays(v *int, def int) (int, error) {
 	return *v, nil
 }
 
-// accountsSQL counts the members' accounts on a link aliased alias. The field
-// is empty, not an empty list, on a link given to nobody.
-func accountsSQL(alias string) string {
-	return "(CASE WHEN json_valid(" + alias + ".assignees) THEN json_array_length(" + alias + ".assignees) ELSE 0 END)"
-}
-
 var assignments = Tool{
 	Name: "assignments",
 	Description: "Share links given to publishers. \"active\" lists links that are open now, with when each " +
 		"expires; \"given\" lists links handed out in the last within_days days. Personal territory is a link " +
-		"held for longer than a normal one. accounts is how many members' accounts the link was given to; " +
-		"0 means it was only sent as a link.",
-	PersonColumns: []string{"publisher"},
+		"held for longer than a normal one. accounts names the members' accounts the link was given to; " +
+		"empty means it was only sent as a link. person and group find links by who they were given to.",
+	PersonColumns:     []string{"publisher"},
+	PersonListColumns: []string{"accounts"},
 	Params: object(map[string]any{
 		"which":                 enumOf("active for open links now, given for links handed out recently.", "active", "given"),
 		"territory":             nullable("string", "Exact territory code, or null for every territory."),
@@ -50,6 +45,8 @@ var assignments = Tool{
 		"expiring_within_hours": nullable("integer", "With active: only links expiring within this many hours."),
 		"within_days":           nullable("integer", "With given: how many days back, default 30."),
 		"by_me":                 nullable("boolean", "True for only the links the asker made: \"my links\", \"the ones I gave out\"."),
+		"person":                nullable("string", "Only links given to this person, by the name on the link or their account: their token, or the name as the admin wrote it."),
+		"group":                 nullable("string", "Only links given to a member of this group, by the group's name."),
 		"limit":                 limitParam(),
 	}),
 	Run: func(s Scope, raw json.RawMessage) (Result, error) {
@@ -61,6 +58,8 @@ var assignments = Tool{
 			Expiring  *int    `json:"expiring_within_hours"`
 			Within    *int    `json:"within_days"`
 			ByMe      *bool   `json:"by_me"`
+			Person    *string `json:"person"`
+			Group     *string `json:"group"`
 			Limit     *int    `json:"limit"`
 		}
 		if err := decodeArgs(raw, &args); err != nil {
@@ -90,7 +89,7 @@ var assignments = Tool{
 			Type        string `db:"type"`
 			Given       string `db:"given"`
 			Expires     string `db:"expires"`
-			Accounts    int    `db:"accounts"`
+			Assignees   string `db:"assignees"`
 		}
 		var query string
 		switch args.Which {
@@ -105,7 +104,7 @@ var assignments = Tool{
 			params["until"] = dbTime(until)
 			query = `SELECT t.id AS territory_id, t.code AS territory, m.id AS map_id, m.description AS map,
 			       COALESCE(a.publisher, '') AS publisher, a.type, a.created AS given, a.expiry_date AS expires,
-			       ` + accountsSQL("a") + ` AS accounts
+			       COALESCE(a.assignees, '') AS assignees
 			FROM assignments a JOIN maps m ON m.id = a.map JOIN territories t ON t.id = m.territory
 			WHERE a.congregation = {:congregation} AND a.expiry_date > {:now} AND a.expiry_date <= {:until}
 			  AND ({:territory} = '' OR t.id = {:territory}) AND ({:map} = '' OR m.id = {:map})
@@ -119,7 +118,7 @@ var assignments = Tool{
 			params["since"] = daysAgo(s, days)
 			query = `SELECT t.id AS territory_id, t.code AS territory, m.id AS map_id, m.description AS map,
 			       COALESCE(l.publisher, '') AS publisher, l.type, l.created AS given, l.expiry_date AS expires,
-			       ` + accountsSQL("l") + ` AS accounts
+			       COALESCE(l.assignees, '') AS assignees
 			FROM assignments_log l JOIN maps m ON m.id = l.map JOIN territories t ON t.id = m.territory
 			WHERE l.congregation = {:congregation} AND l.action = 'assigned' AND l.created >= {:since}
 			  AND ({:territory} = '' OR t.id = {:territory}) AND ({:map} = '' OR m.id = {:map})
@@ -131,14 +130,38 @@ var assignments = Tool{
 		if err := s.App.DB().NewQuery(query).Bind(params).All(&rows); err != nil {
 			return Result{}, err
 		}
+		names, err := accountNames(s)
+		if err != nil {
+			return Result{}, err
+		}
+		match, err := linkHolderMatch(s, args.Person, args.Group, names)
+		if err != nil {
+			return Result{}, err
+		}
+		holders := make([]holderRow, len(rows))
+		for i, a := range rows {
+			var assignees []string
+			_ = json.Unmarshal([]byte(a.Assignees), &assignees)
+			holders[i] = holderRow{Publisher: a.Publisher, Assignees: assignees}
+		}
+		keep := match.keep(holders)
 		r := Result{
 			Columns: []string{"territory", "map", "publisher", "type", "accounts", "given", "expires"},
 			Note:    "Links from the quick-assign button are recorded only from November 2026.",
 		}
-		for _, a := range rows {
+		for i, a := range rows {
+			if !keep[i] {
+				continue
+			}
+			var held []string
+			for _, id := range holders[i].Assignees {
+				if name := names[id]; name != "" {
+					held = append(held, name)
+				}
+			}
 			r.Rows = append(r.Rows, map[string]any{
 				"territory_id": a.TerritoryID, "territory": a.Territory, "map_id": a.MapID,
-				"map": resolveLocalized(a.Map, s.Locale), "publisher": a.Publisher, "type": a.Type, "accounts": a.Accounts,
+				"map": resolveLocalized(a.Map, s.Locale), "publisher": a.Publisher, "type": a.Type, "accounts": strings.Join(held, ", "),
 				"given": localTime(s, a.Given, dateTimeLayout), "expires": localTime(s, a.Expires, dateTimeLayout),
 			})
 		}

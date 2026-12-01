@@ -161,6 +161,20 @@ func TestAsk_RetriesACallThatHangs(t *testing.T) {
 	}
 }
 
+func TestAsk_GivesASlowCallWithAFileOneTry(t *testing.T) {
+	previous := fileCallTimeout
+	fileCallTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { fileCallTimeout = previous })
+	app := newTestApp(t)
+	chat := &hangingChat{scriptedChat: scriptedChat{t: t, replies: []string{final("Nothing to add.", true)}}, hangs: 1}
+	_, err := Ask(context.Background(), chat, scopeFor(t, app, alphaCong), Request{
+		Question: "Add these to T01", File: &File{Name: "blocks.csv", Text: "Blk 1,2-10,1-4"},
+	})
+	if !errors.Is(err, context.DeadlineExceeded) || len(chat.calls) != 0 {
+		t.Fatalf("a slow call with a file must not be tried again: err %v, calls %d", err, len(chat.calls))
+	}
+}
+
 func TestAsk_TellsTheModelWhenACardIsOverTheLimit(t *testing.T) {
 	link := func(i int) [2]string {
 		return [2]string{"propose_share_link", fmt.Sprintf(`{"map": "Blk 100B", "publishers": ["Publisher %d"], "type": "normal"}`, i)}

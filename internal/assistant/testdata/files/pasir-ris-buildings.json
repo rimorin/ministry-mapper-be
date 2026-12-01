@@ -1,0 +1,54 @@
+{
+ "territory": "T21",
+ "name": "Pasir Ris",
+ "buildings": [
+  {
+   "block": "501",
+   "street": "Pasir Ris St 51",
+   "levels": {
+    "from": 2,
+    "to": 14
+   },
+   "units": [
+    "101",
+    "102",
+    "103",
+    "104",
+    "105",
+    "106"
+   ]
+  },
+  {
+   "block": "502",
+   "street": "Pasir Ris St 51",
+   "levels": {
+    "from": 2,
+    "to": 12
+   },
+   "units": [
+    "201",
+    "202",
+    "203",
+    "204"
+   ]
+  },
+  {
+   "block": "503A",
+   "street": "Pasir Ris St 52",
+   "levels": {
+    "from": 3,
+    "to": 18
+   },
+   "units": [
+    "01",
+    "02",
+    "03",
+    "04",
+    "05",
+    "06",
+    "07",
+    "08"
+   ]
+  }
+ ]
+}

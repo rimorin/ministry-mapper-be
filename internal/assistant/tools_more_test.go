@@ -30,7 +30,7 @@ func TestAssignments_ActiveAndExpiring(t *testing.T) {
 	}
 }
 
-// The asker's own links can be told from everyone's, and a link says how many
+// The asker's own links can be told from everyone's, and a link names the
 // accounts it was given to; members shows the same from the people's side.
 func TestAssignmentsAndMembers_KnowWhoseLinksAreWhose(t *testing.T) {
 	app := newTestApp(t)
@@ -47,11 +47,11 @@ func TestAssignmentsAndMembers_KnowWhoseLinksAreWhose(t *testing.T) {
 
 	all := run(t, s, assignments, `{"which": "active"}`)
 	mine := run(t, s, assignments, `{"which": "active", "by_me": true}`)
-	if all.Total <= mine.Total || mine.Total != 1 || mine.Rows[0]["map"] != "Blk 100A" || mine.Rows[0]["accounts"] != 1 {
+	if all.Total <= mine.Total || mine.Total != 1 || mine.Rows[0]["map"] != "Blk 100A" || mine.Rows[0]["accounts"] != "Alpha Publisher" {
 		t.Fatalf("all = %v, mine = %v", all.Rows, mine.Rows)
 	}
 	for _, row := range all.Rows {
-		if row["publisher"] == "Sis Lim" && row["accounts"] != 0 {
+		if row["publisher"] == "Sis Lim" && row["accounts"] != "" {
 			t.Fatalf("a link sent only as a link counts accounts: %v", row)
 		}
 	}

@@ -27,6 +27,10 @@ const Model = "gpt-6.1-terra"
 // only so tests can shorten it.
 var modelCallTimeout = 30 * time.Second
 
+// fileCallTimeout bounds one model call with a file: a card of 60 maps takes
+// about a minute to write.
+var fileCallTimeout = 120 * time.Second
+
 // ReasoningEffort is how much the model thinks before each reply. A variable
 // only so the live eval can compare settings.
 var ReasoningEffort = shared.ReasoningEffortLow
@@ -43,18 +47,22 @@ const (
 	// maxAnswerTokens bounds one reply, reasoning included: several times the
 	// longest seen (ten new maps with their units), so only a runaway reply is cut.
 	maxAnswerTokens = 6000
+	// maxFileAnswerTokens fits a card of 60 maps written in one function call.
+	maxFileAnswerTokens = 20000
 )
 
 // Tools is every query function the model may call.
 var Tools = []Tool{
-	findPlaces, territoryOverview, mapOverview, mapDetails, homesTool, mapsNear, activity, whoWorked, territoryRounds,
+	findPlaces, territoryOverview, mapOverview, mapDetails, territoryMaps, homesTool, mapsNear, activity, whoWorked, territoryRounds,
 	assignments, feedback, dataQuality,
-	changeHistory, peopleAndRoles, members, congregationSettings, calculate,
+	changeHistory, peopleAndRoles, members, groupsTool, congregationSettings, calculate,
 	proposeRoleChange, proposeRoleGrant,
 	proposeRename, proposeShareLink, proposePinMessage, proposeReportEmail,
 	proposeMarkRead, proposeUnpinMessage, proposeMapLocation, proposeLinkRevoke, proposeQuickLink, proposeHomeUpdate,
 	proposeReset, proposeTriesReset, proposeHomesStatus, proposeDncReturn, proposeSettings,
-	proposeMapMove, proposeFloorAdd, proposeUnitAdd, proposeTerritoryCreate, proposeMapsCreate,
+	proposeMapMove, proposeFloorAdd, proposeUnitAdd, proposeMapsEdit, proposeTerritoryCreate, proposeMapsCreate,
+	proposeGroupEdit, proposeLinkMembers, proposeGroupLinks,
+	proposeTerritoryCode, proposeMapOrder, proposeUnitOrder, proposeUnitRename, proposeOnboard,
 }
 
 // Responder is one model call, streamed: onText, when set, receives the reply's
@@ -77,10 +85,9 @@ var NewResponder = func() Responder {
 type Turn struct {
 	Question string `json:"question"`
 	Answer   string `json:"answer"`
-	// Photo is what was read from a photo the question carried (PhotoNote), or
-	// "". It is kept apart from the question so it is never clipped with it: a
-	// reading cut short would build a map with floors missing.
-	Photo string `json:"-"`
+	// Attached is PhotoNote and FileNote for the question. It is kept apart so
+	// clip never cuts it: a reading cut short would build a map missing floors.
+	Attached string `json:"-"`
 }
 
 type Request struct {
@@ -89,6 +96,8 @@ type Request struct {
 	// Image is a photo the admin attached, as a data URL, or "". A separate
 	// reader turns it into text first (see reader.go).
 	Image string
+	// File is a text file the admin attached, or nil.
+	File *File
 	// People maps person tokens from earlier answers back to names, so tokens
 	// repeated from the history can be restored too.
 	People map[string]string
@@ -188,18 +197,19 @@ func toolParams(role string) []responses.ToolUnionParam {
 	return params
 }
 
-// respondOnce makes one model call, trying a second time if the first runs past
-// modelCallTimeout. The SDK retries failed requests itself, but not one that
-// simply never answers. Stopping the question still stops at once. The reply's
-// answer streams to text, which may quote figures from source.
-func respondOnce(ctx context.Context, chat Responder, params responses.ResponseNewParams, text *answerText, source string) (*responses.Response, error) {
+// respondOnce makes one model call, trying a second time if retry is set and
+// the first runs past timeout. The SDK retries failed requests itself, but not
+// one that simply never answers. Stopping the question still stops at once.
+// The reply's answer streams to text, which may quote figures from source.
+func respondOnce(ctx context.Context, chat Responder, params responses.ResponseNewParams, text *answerText, source string,
+	timeout time.Duration, retry bool) (*responses.Response, error) {
 	for attempt := 1; ; attempt++ {
 		text.begin(source)
-		callCtx, cancel := context.WithTimeout(ctx, modelCallTimeout)
+		callCtx, cancel := context.WithTimeout(ctx, timeout)
 		r, err := chat.Respond(callCtx, params, text.write)
 		hung := errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil
 		cancel()
-		if !hung || attempt == 2 {
+		if !hung || !retry || attempt == 2 {
 			return r, err
 		}
 	}
@@ -235,7 +245,7 @@ func Ask(ctx context.Context, chat Responder, s Scope, req Request) (Response, e
 	req.Question = s.mask.apply(req.Question, people)
 	for i := range req.History {
 		req.History[i].Question = s.mask.apply(req.History[i].Question, people)
-		req.History[i].Photo = s.mask.apply(req.History[i].Photo, people)
+		req.History[i].Attached = s.mask.apply(req.History[i].Attached, people)
 	}
 
 	var source strings.Builder // everything the model may quote figures from
@@ -244,9 +254,9 @@ func Ask(ctx context.Context, chat Responder, s Scope, req Request) (Response, e
 	input := responses.ResponseInputParam{}
 	for _, turn := range req.History {
 		input = append(input,
-			responses.ResponseInputItemParamOfMessage(clip(turn.Question)+turn.Photo, responses.EasyInputMessageRoleUser),
+			responses.ResponseInputItemParamOfMessage(clip(turn.Question)+turn.Attached, responses.EasyInputMessageRoleUser),
 			responses.ResponseInputItemParamOfMessage(clip(turn.Answer), responses.EasyInputMessageRoleAssistant))
-		source.WriteString(turn.Question + turn.Photo + "\n" + turn.Answer + "\n")
+		source.WriteString(turn.Question + turn.Attached + "\n" + turn.Answer + "\n")
 	}
 	input = append(input, responses.ResponseInputItemParamOfMessage(req.Question, responses.EasyInputMessageRoleUser))
 	source.WriteString(req.Question + "\n")
@@ -276,6 +286,22 @@ func Ask(ctx context.Context, chat Responder, s Scope, req Request) (Response, e
 		input = append(input, responses.ResponseInputItemParamOfFunctionCall("{}", readImageCallID, readImageStep), output)
 		source.WriteString(note + "\n")
 	}
+	maxTokens, callTimeout := maxAnswerTokens, modelCallTimeout
+	rows := 0
+	if req.File != nil {
+		rows = req.File.rows()
+		step := fileStep(*req.File, rows)
+		resp.Steps = append(resp.Steps, step)
+		if req.OnStep != nil {
+			req.OnStep(step)
+		}
+		note := fileForModel(*req.File, rows, s.mask, people)
+		output := responses.ResponseInputItemParamOfFunctionCallOutput(note)
+		output.OfFunctionCallOutput.CallID = param.NewOpt(readFileCallID)
+		input = append(input, responses.ResponseInputItemParamOfFunctionCall("{}", readFileCallID, readFileStep), output)
+		source.WriteString(note + "\n")
+		maxTokens, callTimeout = maxFileAnswerTokens, fileCallTimeout
+	}
 	text := newAnswerText(req.OnText, req.OnReset, people)
 	tools := toolParams(s.Role)
 	call := func(withTools bool) (*responses.Response, error) {
@@ -285,7 +311,7 @@ func Ask(ctx context.Context, chat Responder, s Scope, req Request) (Response, e
 			// The functions stay listed on every call, so the cached start of the
 			// request stays the same; tool_choice none makes the model answer.
 			Tools:           tools,
-			MaxOutputTokens: openai.Int(maxAnswerTokens),
+			MaxOutputTokens: openai.Int(int64(maxTokens)),
 			Reasoning:       shared.ReasoningParam{Effort: ReasoningEffort},
 			Text: responses.ResponseTextConfigParam{
 				Format: responses.ResponseFormatTextConfigUnionParam{OfJSONSchema: &answerFormat},
@@ -300,7 +326,8 @@ func Ask(ctx context.Context, chat Responder, s Scope, req Request) (Response, e
 				OfToolChoiceMode: param.NewOpt(responses.ToolChoiceOptionsNone),
 			}
 		}
-		r, err := respondOnce(ctx, chat, params, text, source.String())
+		// A call with a file is slow, not hung, and a retry would not fit the question's time.
+		r, err := respondOnce(ctx, chat, params, text, source.String(), callTimeout, req.File == nil)
 		if err != nil {
 			return nil, fmt.Errorf("assistant model call: %w", err)
 		}
@@ -371,6 +398,7 @@ func Ask(ctx context.Context, chat Responder, s Scope, req Request) (Response, e
 		}
 	}
 
+	fileWarning(resp.Proposals, rows)
 	answer, err := parseAnswer(final.OutputText())
 	if err != nil {
 		return resp, err
@@ -506,9 +534,12 @@ func fillProposal(p *Proposal, toolName string) {
 // record ids), rows as arrays, and people as tokens, both in the columns that
 // name a person and inside text people wrote.
 func modelView(r Result, tool Tool, mask nameMask, people *pseudonyms) string {
-	isPerson, isText := map[string]bool{}, map[string]bool{}
+	isPerson, isList, isText := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, c := range tool.PersonColumns {
 		isPerson[c] = true
+	}
+	for _, c := range tool.PersonListColumns {
+		isList[c] = true
 	}
 	for _, c := range tool.TextColumns {
 		isText[c] = true
@@ -522,6 +553,12 @@ func modelView(r Result, tool Tool, mask nameMask, people *pseudonyms) string {
 				switch {
 				case isPerson[c]:
 					v = people.token(text)
+				case isList[c]:
+					names := strings.Split(text, ", ")
+					for k, name := range names {
+						names[k] = people.token(name)
+					}
+					v = strings.Join(names, ", ")
 				case isText[c]:
 					v = mask.apply(text, people)
 				}
