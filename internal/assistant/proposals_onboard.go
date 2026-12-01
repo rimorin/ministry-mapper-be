@@ -3,11 +3,10 @@ package assistant
 import (
 	"encoding/json"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
-	"ganigeorgiev.com/pocketbase/dbx"
+	"ministry-mapper/internal/accounts"
 )
 
 const (
@@ -27,38 +26,8 @@ type OnboardPerson struct {
 }
 
 type accountRow struct {
-	UserID   string `db:"user_id"`
-	Name     string `db:"name"`
-	Email    string `db:"email"`
-	Role     string `db:"role"`
-	Disabled bool   `db:"disabled"`
-	kind     int
-}
-
-// onboardAccounts reads the accounts across the app whose name or email
-// starts with name, or whose name has a word starting with one of words. The
-// same name sorts first, so the cap never leaves it out.
-func onboardAccounts(s Scope, name string, words []string) ([]accountRow, error) {
-	params := dbx.Params{"congregation": s.CongregationID, "prefix": likePrefix(name), "name": strings.TrimSpace(name)}
-	where := []string{`lower(u.email) LIKE lower({:prefix}) ESCAPE '\'`, `lower(u.name) LIKE lower({:prefix}) ESCAPE '\'`}
-	for i, w := range words {
-		if utf8.RuneCountInString(w) >= 2 {
-			key := "w" + string(rune('a'+i))
-			params[key] = w
-			where = append(where, "instr(' ' || lower(u.name), ' ' || lower({:"+key+"})) > 0")
-		}
-	}
-	var rows []accountRow
-	err := s.App.DB().NewQuery(`
-		SELECT u.id AS user_id, COALESCE(u.name, '') AS name, u.email, u.disabled,
-		       COALESCE((SELECT r.role FROM roles r WHERE r.user = u.id AND r.congregation = {:congregation}
-		                 ORDER BY CASE r.role WHEN 'administrator' THEN 0 WHEN 'conductor' THEN 1
-		                          WHEN 'read_only' THEN 2 ELSE 3 END LIMIT 1), '') AS role
-		FROM users u
-		WHERE (` + strings.Join(where, " OR ") + `)
-		ORDER BY lower(u.name) = lower({:name}) DESC, lower(u.name)
-		LIMIT ` + strconv.Itoa(maxOnboardScan)).Bind(params).All(&rows)
-	return rows, err
+	accounts.Row
+	kind int
 }
 
 // onboardPerson keeps the accounts of the closest kind of match, never a
@@ -67,9 +36,13 @@ func onboardAccounts(s Scope, name string, words []string) ([]accountRow, error)
 func onboardPerson(s Scope, name string) (OnboardPerson, error) {
 	person := OnboardPerson{Name: name, Candidates: []Candidate{}}
 	words := nameWords(name)
-	rows, err := onboardAccounts(s, name, words)
+	found, err := accounts.Search(s.App, s.CongregationID, name, words, maxOnboardScan)
 	if err != nil {
 		return person, err
+	}
+	rows := make([]accountRow, len(found))
+	for i, r := range found {
+		rows[i] = accountRow{Row: r}
 	}
 	best := matchNone
 	for i := range rows {
@@ -79,9 +52,6 @@ func onboardPerson(s Scope, name string) (OnboardPerson, error) {
 			r.kind = matchExact
 		case len(words) > 0:
 			r.kind = matchKind(words, nameWords(r.Name))
-		}
-		if r.kind == matchNone && strings.HasPrefix(strings.ToLower(r.Email), strings.ToLower(strings.TrimSpace(name))) {
-			r.kind = matchStart
 		}
 		if r.kind == matchNear {
 			r.kind = matchNone
@@ -106,7 +76,7 @@ func onboardPerson(s Scope, name string) (OnboardPerson, error) {
 	}
 	person.More = len(rows) > maxOnboardCandidates
 	for _, r := range rows[:min(len(rows), maxOnboardCandidates)] {
-		person.Candidates = append(person.Candidates, Candidate{UserID: r.UserID, Name: r.Name, Email: r.Email, Role: r.Role})
+		person.Candidates = append(person.Candidates, Candidate{UserID: r.UserID, Name: r.Name, Email: accounts.ShownEmail(r.Row, name), Role: r.Role})
 	}
 	switch {
 	case len(person.Candidates) == 0:
