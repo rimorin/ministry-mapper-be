@@ -138,6 +138,33 @@ func TestUserSearch(t *testing.T) {
 			NotExpectedContent: []string{`Aardvark`},
 		},
 		{
+			Name:    "the one matching every word typed comes first",
+			Body:    search("Wei Mi"),
+			Headers: as(admin),
+			BeforeTestFunc: func(t testing.TB, app *tests.TestApp, _ *core.ServeEvent) {
+				// More people sharing one word than a search returns, each
+				// sorting before Wei Ming by name.
+				users, err := app.FindCollectionByNameOrId("users")
+				if err != nil {
+					t.Fatal(err)
+				}
+				for i, name := range []string{"Ah Ming", "Boon Ming", "Chee Ming", "Choo Ming", "Ding Ming",
+					"Eng Ming", "Fook Ming", "Guan Ming", "Hock Ming", "Wei Ming"} {
+					record := core.NewRecord(users)
+					record.Set("email", fmt.Sprintf("ming%d@beta.test", i))
+					record.Set("name", name)
+					record.Set("verified", true)
+					record.SetPassword("Test1234!")
+					if err := app.SaveNoValidate(record); err != nil {
+						t.Fatal(err)
+					}
+				}
+			},
+			ExpectedStatus:  200,
+			// By name alone it would be tenth, past the limit.
+			ExpectedContent: []string{`"name":"Wei Ming"`},
+		},
+		{
 			Name:            "LIKE wildcards are matched as typed",
 			Body:            search("%%%"),
 			Headers:         as(admin),
