@@ -395,7 +395,7 @@ func TestAuthHook_UsersListRequest(t *testing.T) {
 			ExpectedContent: []string{`"status":403`},
 		},
 		{
-			Name:   "conductor cannot list all users (403)",
+			Name:   "conductor cannot list users (403)",
 			Method: http.MethodGet,
 			URL:    "/api/collections/users/records",
 			Headers: map[string]string{
@@ -403,18 +403,21 @@ func TestAuthHook_UsersListRequest(t *testing.T) {
 			},
 			TestAppFactory:  setupTestApp,
 			ExpectedStatus:  403,
-			ExpectedContent: []string{`"Administrator access required."`},
+			ExpectedContent: []string{`"status":403`},
 		},
 		{
-			Name:   "admin can list users",
+			// /user/search finds people to add, with their emails masked.
+			Name:   "admin cannot list users either (403)",
 			Method: http.MethodGet,
-			URL:    "/api/collections/users/records",
+			URL: "/api/collections/users/records?fields=id,email&filter=" +
+				url.QueryEscape(`email~"@"`),
 			Headers: map[string]string{
 				"Authorization": adminToken,
 			},
-			TestAppFactory:  setupTestApp,
-			ExpectedStatus:  200,
-			ExpectedContent: []string{`"items"`},
+			TestAppFactory:     setupTestApp,
+			ExpectedStatus:     403,
+			ExpectedContent:    []string{`"status":403`},
+			NotExpectedContent: []string{`@beta.test`},
 		},
 	}
 
@@ -946,15 +949,27 @@ func TestAuthHook_UsersViewRequest(t *testing.T) {
 			ExpectedContent: []string{`"testuseralpha02"`},
 		},
 		{
-			Name:   "conductor cannot view another user (403)",
+			Name:   "conductor can view a co-member, as the roster shows them",
 			Method: http.MethodGet,
 			URL:    "/api/collections/users/records/testuseralpha01",
 			Headers: map[string]string{
 				"Authorization": conductorToken,
 			},
 			TestAppFactory:  setupTestApp,
-			ExpectedStatus:  403,
-			ExpectedContent: []string{`"Administrator access required."`},
+			ExpectedStatus:  200,
+			ExpectedContent: []string{`"testuseralpha01"`},
+		},
+		{
+			Name:   "admin cannot view another congregation's user (403)",
+			Method: http.MethodGet,
+			URL:    "/api/collections/users/records/testuserbeta001",
+			Headers: map[string]string{
+				"Authorization": adminToken,
+			},
+			TestAppFactory:     setupTestApp,
+			ExpectedStatus:     403,
+			ExpectedContent:    []string{`"Not an account in your congregations."`},
+			NotExpectedContent: []string{`admin@beta.test`},
 		},
 	}
 

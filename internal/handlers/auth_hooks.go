@@ -633,7 +633,9 @@ func RegisterAuthHooks(app core.App) {
 		)
 	})
 
-	// users LIST: only administrators can list users.
+	// users LIST: closed to all but superusers by its rule (/user/search finds
+	// people to add instead). Kept so that rolling the rule back, which reopens
+	// the list to anyone signed in, still lets only administrators through.
 	app.OnRecordsListRequest("users").BindFunc(func(e *core.RecordsListRequestEvent) error {
 		if e.HasSuperuserAuth() {
 			return e.Next()
@@ -681,14 +683,14 @@ func RegisterAuthHooks(app core.App) {
 		)
 	})
 
-	// users: any administrator may see the whole directory, since adding a member
-	// means finding someone outside the congregation; anyone else sees themselves
-	// and the people they share a congregation with, which the roster relies on.
+	// users: an account sees itself and the people it shares a congregation
+	// with, which the roster relies on. Someone outside it is found through
+	// /user/search, which masks their email.
 	app.OnRecordEnrich("users").BindFunc(func(e *core.RecordEnrichEvent) error {
 		userId := e.Record.Id
 		return scopeEnrich(e,
 			func(auth *core.Record) bool {
-				return auth.Id == userId || sharesCongregation(app, auth.Id, userId) || hasRoleAnywhere(app, auth.Id, "administrator")
+				return auth.Id == userId || sharesCongregation(app, auth.Id, userId)
 			},
 			func(linkId string) bool { return userInLinkCongregation(app, linkId, userId) },
 		)
@@ -804,7 +806,7 @@ func RegisterAuthHooks(app core.App) {
 		return apis.NewForbiddenError("Unauthorized", nil)
 	})
 
-	// users VIEW: only administrators can view other users.
+	// users VIEW: the same scope as the enrich hook.
 	app.OnRecordViewRequest("users").BindFunc(func(e *core.RecordRequestEvent) error {
 		if e.HasSuperuserAuth() {
 			return e.Next()
@@ -812,11 +814,8 @@ func RegisterAuthHooks(app core.App) {
 		if e.Auth == nil {
 			return apis.NewForbiddenError("Auth required", nil)
 		}
-		if e.Auth.Id == e.Record.Id {
-			return e.Next()
-		}
-		if !hasRoleAnywhere(app, e.Auth.Id, "administrator") {
-			return apis.NewForbiddenError("Administrator access required", nil)
+		if e.Auth.Id != e.Record.Id && !sharesCongregation(app, e.Auth.Id, e.Record.Id) {
+			return apis.NewForbiddenError("Not an account in your congregations.", nil)
 		}
 		return e.Next()
 	})
