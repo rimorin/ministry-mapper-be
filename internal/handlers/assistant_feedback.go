@@ -31,8 +31,8 @@ var recordID = regexp.MustCompile(`^[A-Za-z0-9]{1,64}$`)
 const (
 	maxCardPerson = 100
 	maxCardLabel  = 200
-	// As many pairs as a link can name people.
-	maxCardPairs = 20
+	// As many pairs as a batch link card can name people (maxBatchPeople).
+	maxCardPairs = 60
 )
 
 type assistantFeedbackRequest struct {

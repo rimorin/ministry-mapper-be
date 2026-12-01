@@ -46,6 +46,7 @@ var toolRoles = map[string]string{
 	"territory_overview": roleReadOnly,
 	"map_overview":       roleReadOnly,
 	"map_details":        roleReadOnly,
+	"territory_maps":     roleReadOnly,
 	"maps_near":          roleReadOnly,
 	"activity":           roleReadOnly,
 	"territory_rounds":   roleReadOnly,
@@ -57,6 +58,7 @@ var toolRoles = map[string]string{
 	"assignments":           roleConductor,
 	"who_worked":            roleConductor,
 	"members":               roleConductor,
+	"groups":                roleConductor,
 	"change_history":        roleConductor, // role changes need administrator; see argRoles
 	"congregation_settings": roleConductor,
 	"propose_share_link":    roleConductor, // personal links need administrator; see argRoles
@@ -65,6 +67,8 @@ var toolRoles = map[string]string{
 	"propose_home_update":   roleConductor,
 	"propose_tries_reset":   roleConductor,
 	"propose_homes_status":  roleConductor,
+	"propose_link_members":  roleConductor,
+	"propose_group_links":   roleConductor,
 
 	// The Congregation menu and every structural change are administrators'.
 	"people_and_roles":         roleAdministrator,
@@ -82,8 +86,15 @@ var toolRoles = map[string]string{
 	"propose_map_move":         roleAdministrator,
 	"propose_floor_add":        roleAdministrator,
 	"propose_unit_add":         roleAdministrator,
+	"propose_maps_edit":        roleAdministrator,
 	"propose_territory_create": roleAdministrator,
 	"propose_maps_create":      roleAdministrator,
+	"propose_group_edit":       roleAdministrator,
+	"propose_territory_code":   roleAdministrator,
+	"propose_map_order":        roleAdministrator,
+	"propose_unit_order":       roleAdministrator,
+	"propose_unit_rename":      roleAdministrator,
+	"propose_onboard":          roleAdministrator,
 }
 
 // argRoles raise the role for one value of one argument, where a function is

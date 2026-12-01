@@ -178,8 +178,36 @@ func proposalView(p Proposal) string {
 	if maps, ok := p.Data["maps"].([]map[string]any); ok {
 		view["maps"], view["homes"] = len(maps), p.Data["homes"]
 	}
+	if targets, ok := p.Data["targets"].([]map[string]any); ok {
+		view["change"], view["maps"] = p.Data["change"], len(targets)
+		if unchanged, ok := p.Data["unchanged"].([]string); ok {
+			view["unchanged"] = unchanged
+		}
+	}
 	if p.LinkType != "" {
 		view["link_type"], view["hours"] = p.LinkType, p.Hours
+	}
+	if shared, ok := p.Data["shared"].(int); ok && shared > 0 {
+		view["shared_links_left"] = shared
+	}
+	if rows, ok := p.Data["rows"].([][]int); ok {
+		view["links"] = len(rows)
+	}
+	if off, ok := p.Data["remove"].([]LinkPerson); ok && len(off) > 0 {
+		view["people_off"] = personOutcomes(off, "not_on_link")
+	}
+	if people, ok := p.Data["people"].([]OnboardPerson); ok {
+		outcomes := make([]string, len(people))
+		for i, person := range people {
+			outcomes[i] = person.Outcome
+		}
+		view["people"] = outcomes
+		if groups, ok := p.Data["groups"].([]map[string]string); ok {
+			view["groups"] = len(groups)
+		}
+	}
+	if edits, ok := p.Data["edits"].([]GroupEdit); ok {
+		view["groups"] = groupEditView(edits)
 	}
 	// Who and which map stay on the card; the model may say that it is so.
 	if held, ok := p.Data["already"].([]links.Held); ok && len(held) > 0 {

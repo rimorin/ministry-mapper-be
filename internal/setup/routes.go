@@ -55,6 +55,9 @@ func RegisterRoutes(app core.App) {
 		authRoute("/map/code/delete", func(c *core.RequestEvent) error {
 			return handlers.HandleMapDelete(c, app)
 		})
+		authRoute("/map/code/rename", func(c *core.RequestEvent) error {
+			return handlers.HandleMapCodeRename(c, app)
+		})
 		authRoute("/map/floor/add", func(c *core.RequestEvent) error {
 			return handlers.HandleMapFloor(c, app)
 		})

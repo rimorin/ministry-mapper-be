@@ -6,12 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	"ministry-mapper/internal/assistant"
+	"ministry-mapper/internal/handlers"
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -38,6 +40,13 @@ func (answeringChat) Respond(_ context.Context, _ responses.ResponseNewParams, o
 		"role":"assistant","status":"completed","content":[{"type":"output_text","annotations":[],
 		"text":"{\"answer\":\"Nothing to report.\",\"answered\":true}"}]}],
 		"usage":{"input_tokens":120,"output_tokens":8}}`, onText)
+}
+
+type slowChat struct{ pause time.Duration }
+
+func (c slowChat) Respond(ctx context.Context, params responses.ResponseNewParams, onText func(string)) (*responses.Response, error) {
+	time.Sleep(c.pause)
+	return answeringChat{}.Respond(ctx, params, onText)
 }
 
 // settingsThenAnswerChat calls one function, then answers from its result.
@@ -268,6 +277,67 @@ func TestAssistantAsk(t *testing.T) {
 				AfterTestFunc:   questionsLogged(0),
 			}).Test(t)
 		}
+	})
+
+	t.Run("a file", func(t *testing.T) {
+		t.Setenv("ASSISTANT_ENABLED", "true")
+		useChatter(t, answeringChat{})
+		send := func(file map[string]any, photo bool) io.Reader {
+			body := map[string]any{"congregation": "testcongalpha01", "question": "Add these to T01", "locale": "en", "file": file}
+			if photo {
+				body["image"] = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/"
+			}
+			raw, _ := json.Marshal(body)
+			return strings.NewReader(string(raw))
+		}
+		for name, file := range map[string]map[string]any{
+			"a spreadsheet":  {"name": "blocks.xlsx", "text": "Blk 1"},
+			"too big":        {"name": "blocks.csv", "text": strings.Repeat("a", assistant.MaxFileBytes+1)},
+			"empty":          {"name": "blocks.csv", "text": ""},
+			"with a photo":   {"name": "blocks.csv", "text": "Blk 1,1-4"},
+			"without a name": {"text": "Blk 1,1-4"},
+		} {
+			(&tests.ApiScenario{
+				Name:            "refused before any model call: " + name,
+				Method:          http.MethodPost,
+				URL:             "/assistant/ask",
+				Body:            send(file, name == "with a photo"),
+				Headers:         jsonHeaders(adminToken),
+				TestAppFactory:  setupTestApp,
+				ExpectedStatus:  400,
+				ExpectedContent: []string{"must be one CSV, TSV, TXT or JSON"},
+				AfterTestFunc:   questionsLogged(0),
+			}).Test(t)
+		}
+		(&tests.ApiScenario{
+			Name:            "a CSV is read",
+			Method:          http.MethodPost,
+			URL:             "/assistant/ask",
+			Body:            send(map[string]any{"name": "blocks.csv", "text": "Block,Units\nBlk 1,1-4"}, false),
+			Headers:         jsonHeaders(adminToken),
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  200,
+			ExpectedContent: []string{`"tool":"read_file"`, `"file":"blocks.csv"`},
+			AfterTestFunc:   questionsLogged(1),
+		}).Test(t)
+	})
+
+	t.Run("a slow answer keeps the stream alive", func(t *testing.T) {
+		t.Setenv("ASSISTANT_ENABLED", "true")
+		useChatter(t, slowChat{pause: 80 * time.Millisecond})
+		previous := handlers.AssistantKeepalive
+		handlers.AssistantKeepalive = 20 * time.Millisecond
+		t.Cleanup(func() { handlers.AssistantKeepalive = previous })
+		(&tests.ApiScenario{
+			Name:            "pings while the model writes, then answers",
+			Method:          http.MethodPost,
+			URL:             "/assistant/ask",
+			Body:            ask("Anything?"),
+			Headers:         jsonHeaders(adminToken),
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  200,
+			ExpectedContent: []string{`{"type":"ping"}`, `"type":"done"`},
+		}).Test(t)
 	})
 
 	t.Run("one person's daily limit", func(t *testing.T) {

@@ -65,6 +65,8 @@ func TestLiveEval(t *testing.T) {
 		People      int  `json:"people"`
 		// Chart expects the answer to draw one of its results.
 		Chart bool `json:"chart"`
+		// Tag groups related cases; OPENAI_LIVE_TAG runs only those.
+		Tag string `json:"tag"`
 		// Role asks as a conductor or read-only user; administrator when empty.
 		Role string `json:"role"`
 		// Before are earlier questions in the same conversation, asked first
@@ -73,6 +75,19 @@ func TestLiveEval(t *testing.T) {
 		// Photo is a file in testdata/photos sent with the case's first
 		// question, as the panel attaches one.
 		Photo string `json:"photo"`
+		// File is a file in testdata/files sent with the case's question, and
+		// Maps how many maps its first card of new maps must hold.
+		File string `json:"file"`
+		Maps int    `json:"maps"`
+		// Warnings must be on one of the answer's cards and NotWarnings on
+		// none; MapHas are fields every map on the first card of new maps has.
+		Warnings    []string `json:"warnings"`
+		NotWarnings []string `json:"not_warnings"`
+		MapHas      []string `json:"map_has"`
+		// EditChange is the change a card for many maps must make, and
+		// EditMaps how many maps it must change.
+		EditChange string `json:"edit_change"`
+		EditMaps   int    `json:"edit_maps"`
 		// View is the territory code and map name the admin has open.
 		View *struct {
 			Territory string `json:"territory"`
@@ -100,13 +115,15 @@ func TestLiveEval(t *testing.T) {
 	memberLinks := os.Getenv("OPENAI_LIVE_MEMBER_LINKS") != ""
 	// OPENAI_LIVE_QUESTION=text runs only the questions containing that text.
 	only := os.Getenv("OPENAI_LIVE_QUESTION")
+	tag := os.Getenv("OPENAI_LIVE_TAG")
 
 	passed, ran, questions := 0, 0, 0
 	var prompt, completion, cached int64
 	var elapsed time.Duration
 	for _, c := range cases {
 		if followUpsOnly && len(c.Before) == 0 || photosOnly && c.Photo == "" ||
-			linksOnly && !slices.Contains(c.Tools, "propose_share_link") || !strings.Contains(c.Question, only) {
+			linksOnly && !slices.Contains(c.Tools, "propose_share_link") || !strings.Contains(c.Question, only) ||
+			tag != "" && c.Tag != tag {
 			continue
 		}
 		ran++
@@ -129,21 +146,33 @@ func TestLiveEval(t *testing.T) {
 			}
 			image = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(photo)
 		}
+		var file *File
+		if c.File != "" {
+			text, err := os.ReadFile("testdata/files/" + c.File)
+			if err != nil {
+				t.Fatal(err)
+			}
+			file = &File{Name: c.File, Text: string(text)}
+		}
 		ask := func(question string) (Response, error) {
 			questions++
-			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+			timeout := 90 * time.Second
+			if file != nil {
+				timeout = 180 * time.Second // as the route allows
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), timeout)
 			defer cancel()
 			started := time.Now()
 			defer func() { elapsed += time.Since(started) }()
 			resp, err := Ask(ctx, chat, scope, Request{
-				Question: question, History: slices.Clone(history), People: maps.Clone(people), Image: image,
+				Question: question, History: slices.Clone(history), People: maps.Clone(people), Image: image, File: file,
 			})
-			image = "" // a photo goes with one question
+			image, file = "", nil // a photo or file goes with one question
 			prompt, completion, cached = prompt+resp.PromptTokens, completion+resp.CompletionTokens, cached+resp.CachedTokens
 			// As the panel does: only grounded answers become history.
 			if err == nil && resp.Grounded {
 				// As the route does: a later question is told what the photo read.
-				history = append(history, Turn{Question: question, Photo: PhotoNote(resp.Steps), Answer: resp.Context})
+				history = append(history, Turn{Question: question, Attached: PhotoNote(resp.Steps) + FileNote(resp.Steps), Answer: resp.Context})
 				maps.Copy(people, resp.People)
 			}
 			return resp, err
@@ -194,6 +223,45 @@ func TestLiveEval(t *testing.T) {
 		}
 		if named < c.People {
 			problems = append(problems, fmt.Sprintf("a card names %d people, want %d", named, c.People))
+		}
+		var firstMaps []map[string]any
+		var warned []string
+		for _, p := range resp.Proposals {
+			if plans, ok := p.Data["maps"].([]map[string]any); ok && len(plans) > 0 && firstMaps == nil {
+				firstMaps = plans
+			}
+			warned = append(warned, p.Warnings...)
+		}
+		if c.Maps > 0 && len(firstMaps) != c.Maps {
+			problems = append(problems, fmt.Sprintf("a card of %d new maps, want %d", len(firstMaps), c.Maps))
+		}
+		for _, field := range c.MapHas {
+			if len(firstMaps) == 0 || slices.ContainsFunc(firstMaps, func(m map[string]any) bool { return m[field] == nil }) {
+				problems = append(problems, fmt.Sprintf("a new map lacks %s", field))
+			}
+		}
+		if c.EditChange != "" {
+			i := slices.IndexFunc(resp.Proposals, func(p Proposal) bool { return p.Kind == "maps_edit" })
+			switch {
+			case i < 0:
+				problems = append(problems, "no card for many maps")
+			case resp.Proposals[i].Data["change"] != c.EditChange:
+				problems = append(problems, fmt.Sprintf("a %v card, want %s", resp.Proposals[i].Data["change"], c.EditChange))
+			default:
+				if targets, _ := resp.Proposals[i].Data["targets"].([]map[string]any); c.EditMaps > 0 && len(targets) != c.EditMaps {
+					problems = append(problems, fmt.Sprintf("a card changing %d maps, want %d", len(targets), c.EditMaps))
+				}
+			}
+		}
+		for _, w := range c.Warnings {
+			if !slices.Contains(warned, w) {
+				problems = append(problems, fmt.Sprintf("no %s warning", w))
+			}
+		}
+		for _, w := range c.NotWarnings {
+			if slices.Contains(warned, w) {
+				problems = append(problems, fmt.Sprintf("a %s warning", w))
+			}
 		}
 		if c.Chart && !slices.ContainsFunc(resp.Steps, func(st Step) bool { return st.Chart != nil }) {
 			problems = append(problems, "no chart")
@@ -278,6 +346,8 @@ func seedEvalScenario(t *testing.T, app *tests.TestApp) {
 	logStatus(t, app, "testlogroundev1", "testalpha02a004", "done", "Sis Lim", now.Add(-50*day))
 	logRound(t, app, "testroundeval04", alphaCong, "testterralpha02", "T02", "completed", `{}`, now.Add(-10*day))
 
+	// Multi Floor Blk is a building of 2 floors, for cases changing several buildings.
+	exec(t, app, `UPDATE maps SET type = 'multi' WHERE id = 'testmapalphcf01'`, nil)
 	exec(t, app, `UPDATE addresses SET not_home_tries = 3 WHERE id = 'testalpha01a003'`, nil)
 	exec(t, app, `UPDATE addresses SET status = 'do_not_call', dnc_time = {:at} WHERE id = 'testalpha01b001'`, at(-400*day))
 	exec(t, app, `UPDATE addresses SET notes = 'Beware of the dog', last_notes_updated = {:at}, last_notes_updated_by = 'Bro Tan'

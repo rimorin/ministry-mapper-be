@@ -1,0 +1,1 @@
+Tower 1: floors 1 to 20, but there is no 4th, 13th or 14th floor. Units 1 to 6 on every floor.

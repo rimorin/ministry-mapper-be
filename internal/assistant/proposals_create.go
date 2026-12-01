@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -14,7 +16,9 @@ import (
 // The same bounds /map/add enforces, checked here first so the card never
 // offers what the backend would refuse.
 const (
-	maxNewMaps       = 10
+	// maxNewMaps is also written in the prompt and the functions' descriptions.
+	maxNewMaps       = 60
+	maxCardHomes     = 10000
 	maxMapFloors     = 100
 	maxUnitsPerFloor = 500
 	maxMapHomes      = 5000
@@ -128,7 +132,10 @@ type newMapSpec struct {
 	TopFloor    *int       `json:"top_floor"`
 	Units       []unitPart `json:"units"`
 	Skip        []string   `json:"skip"`
+	SkipFloors  []int      `json:"skip_floors"`
 	Address     *string    `json:"address"`
+	Lat         *float64   `json:"lat"`
+	Lng         *float64   `json:"lng"`
 }
 
 // floorCount is how many floors run from lowest to top, with no floor 0.
@@ -138,6 +145,26 @@ func floorCount(lowest, top int) int {
 		n-- // floor 0 does not exist
 	}
 	return n
+}
+
+// skippedFloors checks and sorts the floors a building does not have.
+func skippedFloors(name string, lowest, top int, skip []int) ([]int, error) {
+	seen := map[int]bool{}
+	for _, f := range skip {
+		if f < lowest || f > top || f == 0 || seen[f] {
+			return nil, badArgs("%s: skip_floors lists floors between %d and %d that the building does not have, each once", name, lowest, top)
+		}
+		seen[f] = true
+	}
+	if len(seen) >= floorCount(lowest, top) {
+		return nil, badArgs("%s: skip_floors must leave at least one floor", name)
+	}
+	return slices.Sorted(maps.Keys(seen)), nil
+}
+
+// validLatLng reports whether both coordinates are given, in range, and not 0,0.
+func validLatLng(lat, lng *float64) bool {
+	return lat != nil && lng != nil && *lat >= -90 && *lat <= 90 && *lng >= -180 && *lng <= 180 && (*lat != 0 || *lng != 0)
 }
 
 // planMaps checks each map and works out what /map/add will be asked for.
@@ -189,6 +216,14 @@ func planMaps(specs []newMapSpec, existing []string, locale string) ([]map[strin
 			}
 			plan["type"] = "multi"
 			plan["lowest_floor"], plan["top_floor"] = lowest, top
+			if len(m.SkipFloors) > 0 {
+				skip, err := skippedFloors(name, lowest, top, m.SkipFloors)
+				if err != nil {
+					return nil, 0, err
+				}
+				plan["skip_floors"] = skip
+				floors -= len(skip)
+			}
 		default:
 			return nil, 0, badArgs("kind must be building or houses")
 		}
@@ -202,10 +237,48 @@ func planMaps(specs []newMapSpec, existing []string, locale string) ([]map[strin
 			address = strings.TrimSpace(*m.Address)
 		}
 		plan["address"] = address
+		switch {
+		case m.Lat == nil && m.Lng == nil:
+		case !validLatLng(m.Lat, m.Lng):
+			return nil, 0, badArgs("%s: lat and lng go together, as the file gives them: lat between -90 and 90, lng between -180 and 180", name)
+		default:
+			plan["lat"], plan["lng"] = *m.Lat, *m.Lng
+		}
 		plans = append(plans, plan)
 		total += homes
+		if total > maxCardHomes {
+			return nil, 0, badArgs("these maps would have more than %d homes; prepare fewer maps at a time", maxCardHomes)
+		}
 	}
 	return plans, total, nil
+}
+
+// fileWarning marks an answer's cards of new maps when the attached file has
+// more rows with numbers than the cards have maps, counted over all cards; full
+// cards are not short.
+func fileWarning(proposals []Proposal, rows int) {
+	var cards []int
+	made, homes := 0, 0
+	for i, p := range proposals {
+		if plans, ok := p.Data["maps"].([]map[string]any); ok && len(plans) > 0 {
+			cards = append(cards, i)
+			made += len(plans)
+			n, _ := p.Data["homes"].(int)
+			homes += n
+		}
+	}
+	if len(cards) == 0 || min(rows, maxNewMaps*len(cards)) <= made {
+		return
+	}
+	// A file of one row a home has several rows a map and about as many homes as rows.
+	if rows >= 2*made && homes >= rows && homes <= 3*rows {
+		return
+	}
+	for _, i := range cards {
+		p := &proposals[i]
+		p.Warnings = append(p.Warnings, "file_rows")
+		p.Data["file_rows"], p.Data["file_maps"] = rows, made
+	}
 }
 
 func newMapsParam(description string) map[string]any {
@@ -228,8 +301,17 @@ func newMapsParam(description string) map[string]any {
 				"description": "The units on each floor, or the houses, in visiting order: runs such as 671 to 685 odd, " +
 					"and codes for units like 3A.",
 			},
-			"skip":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Numbers to leave out of the runs, such as 4 or 13."},
-			"address": nullable("string", "The address as the admin gave it, to find the map's location; the admin confirms it on a map."),
+			"skip": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Unit numbers to leave out of the runs, such as 4 or 13."},
+			"skip_floors": map[string]any{
+				"type": []string{"array", "null"}, "items": map[string]any{"type": "integer"},
+				"description": "Floor numbers a building does not have, such as 4, 13 and 14, between its lowest and top " +
+					"floor; the floors keep their numbers. Null when every floor is there.",
+			},
+			"address": nullable("string", "The full address to find the map's location: the block or house number, the "+
+				"street and the postcode, as the admin or the file gives them, such as Blk 412 Bedok North Ave 2 460412. "+
+				"The admin confirms it on a map."),
+			"lat": nullable("number", "The map's latitude, only when the admin or the file gives it."),
+			"lng": nullable("number", "The map's longitude, only when the admin or the file gives it."),
 		}),
 	}
 }
@@ -243,7 +325,7 @@ func mapNames(s Scope, territoryID string) ([]string, error) {
 
 var proposeTerritoryCreate = Tool{
 	Name: "propose_territory_create",
-	Description: "Prepare a new territory, with no maps or up to 10. Maps can be added later, so a territory " +
+	Description: "Prepare a new territory, with no maps or up to 60. Maps can be added later, so a territory " +
 		"with only a code and name is fine. Nothing is created until the asker sets each map's location and " +
 		"confirms on a card. Use it only when the admin asks to create a territory.",
 	Params: object(map[string]any{
@@ -292,7 +374,7 @@ var proposeTerritoryCreate = Tool{
 
 var proposeMapsCreate = Tool{
 	Name: "propose_maps_create",
-	Description: "Prepare up to 10 new maps in an existing territory. Nothing is created until the asker sets each " +
+	Description: "Prepare up to 60 new maps in an existing territory. Nothing is created until the asker sets each " +
 		"map's location and confirms on a card. Use it only when the admin asks to add or create maps.",
 	Params: object(map[string]any{
 		"territory": map[string]any{"type": "string", "description": "The existing territory's code."},

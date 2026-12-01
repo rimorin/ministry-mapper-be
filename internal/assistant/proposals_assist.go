@@ -170,60 +170,117 @@ var proposeMapLocation = Tool{
 
 var proposeLinkRevoke = Tool{
 	Name: "propose_link_revoke",
-	Description: "Prepare to take back a map: delete its active share links, or only a given publisher's. " +
-		"Nothing changes until the asker confirms on a card. Use it only when the admin asks to take back a " +
-		"map or stop a link.",
+	Description: "Prepare to take back maps: delete a map's active share links, or only a given publisher's. With " +
+		"a publisher and no map, every link given to them, by the name typed on it or their account. A link " +
+		"they share with others is left for propose_link_members to take them off. Nothing changes until the " +
+		"asker confirms on a card. Use it only when the admin asks to take back a map or stop a link.",
 	Params: object(map[string]any{
-		"map":       mapArg,
+		"map":       nullable("string", "The map's exact name, or null with a publisher for all their maps."),
 		"territory": mapTerritoryArg,
 		"publisher": nullable("string", "Only this publisher's links: their token, or the name as the admin wrote it."),
 	}),
 	Run: func(s Scope, raw json.RawMessage) (Result, error) {
 		var args struct {
-			mapRef
+			Map       *string `json:"map"`
+			Territory *string `json:"territory"`
 			Publisher *string `json:"publisher"`
 		}
 		if err := decodeArgs(raw, &args); err != nil {
 			return Result{}, err
 		}
-		target, err := args.target(s)
-		if err != nil {
-			return Result{}, err
-		}
-		publisher := ""
-		if args.Publisher != nil && strings.TrimSpace(*args.Publisher) != "" {
-			if publisher, err = publisherName(s, *args.Publisher); err != nil {
+		person := given(args.Publisher)
+		var target *Target
+		mapID, territoryID := "", ""
+		switch {
+		case given(args.Map):
+			t, err := mapRef{Map: *args.Map, Territory: args.Territory}.target(s)
+			if err != nil {
 				return Result{}, err
 			}
+			target, mapID = &t, t.ID
+		case !person:
+			return Result{}, badArgs("name the map, or the publisher whose maps to take back")
+		default:
+			id, err := territoryIDByCode(s, args.Territory)
+			if err != nil {
+				return Result{}, err
+			}
+			territoryID = id
 		}
-		var links []struct {
-			ID        string `db:"id"`
-			Publisher string `db:"publisher"`
-			Expiry    string `db:"expiry"`
-		}
-		err = s.App.DB().NewQuery(`SELECT id, COALESCE(publisher, '') AS publisher, expiry_date AS expiry FROM assignments
-			WHERE map = {:map} AND expiry_date > {:now}
-			  AND ({:publisher} = '' OR lower(trim(publisher)) = lower({:publisher}))
-			ORDER BY expiry_date`).
-			Bind(dbx.Params{"map": target.ID, "now": dbTime(s.Now), "publisher": publisher}).All(&links)
+		links, err := openLinks(s, mapID, territoryID)
 		if err != nil {
 			return Result{}, err
 		}
+		shared := 0
+		if person {
+			names, err := accountNames(s)
+			if err != nil {
+				return Result{}, err
+			}
+			match, err := linkHolderMatch(s, args.Publisher, nil, names)
+			if err != nil {
+				return Result{}, err
+			}
+			links = matchingLinks(match, links)
+			// Without a map, shared links stay: taking one takes it from the others too.
+			if target == nil {
+				n := len(links)
+				links = slices.DeleteFunc(links, func(l openLink) bool { return l.holders() > 1 })
+				shared = n - len(links)
+			}
+		}
 		if len(links) == 0 {
-			if publisher != "" {
+			switch {
+			case shared > 0:
+				return Result{}, badArgs("their %d open links are shared with others; take them off with propose_link_members", shared)
+			case target == nil:
+				return Result{}, badArgs("that publisher has no active link")
+			case person:
 				return Result{}, badArgs("%s has no active link from that publisher", target.Name)
 			}
 			return Result{}, badArgs("%s has no active link", target.Name)
 		}
-		p := Proposal{
-			Warnings: []string{"stops_now"},
-			Target:   &target,
-		}
+		p := Proposal{Warnings: []string{"stops_now"}, Target: target}
 		for _, l := range links {
-			p.Items = append(p.Items, Item{ID: l.ID, Map: target.ID, Label: l.Publisher, Detail: l.Expiry})
+			label := l.Publisher
+			if target == nil {
+				label = resolveLocalized(l.MapName, s.Locale) + " · " + l.Publisher
+			}
+			p.Items = append(p.Items, Item{ID: l.ID, Map: l.Map, Label: label, Detail: l.Expiry})
+		}
+		if shared > 0 {
+			p.Data = map[string]any{"shared": shared}
 		}
 		return Result{Proposal: &p}, nil
 	},
+}
+
+// quickLinkPlace is the place a quick link card looks from: the admin's
+// position, a named place's, or nothing. The model never sees the position.
+func quickLinkPlace(s Scope, code string, nearMe bool, nearPlace *string, together *bool) (map[string]any, error) {
+	data := map[string]any{"near_me": nearMe}
+	if given(nearPlace) {
+		place := strings.TrimSpace(*nearPlace)
+		if nearMe {
+			return nil, badArgs("use near_me or near_place, not both")
+		}
+		// A name several maps share most likely means the one in this territory.
+		origin, _, err := placeOrigin(s, place, nil)
+		if bad := (argError{}); errors.As(err, &bad) && strings.HasPrefix(bad.msg, "several") {
+			origin, _, err = placeOrigin(s, place, &code)
+		}
+		if err != nil {
+			return nil, err
+		}
+		data["near"], data["origin"] = place, map[string]float64{"lat": origin.Lat, "lng": origin.Lng}
+	}
+	if nearMe && s.Origin == nil {
+		return nil, needLocationError{}
+	}
+	if together != nil && *together {
+		data["together"] = true
+	}
+	return data, nil
 }
 
 var proposeQuickLink = Tool{
@@ -263,30 +320,9 @@ var proposeQuickLink = Tool{
 		if err != nil {
 			return Result{}, err
 		}
-		// What the card sends as the place to look from: the admin's position
-		// for a map near them, the named place's, or nothing. The place's
-		// position goes to the card alone; the model never sees it.
-		data := map[string]any{"near_me": args.NearMe}
-		if args.NearPlace != nil && strings.TrimSpace(*args.NearPlace) != "" {
-			place := strings.TrimSpace(*args.NearPlace)
-			if args.NearMe {
-				return Result{}, badArgs("use near_me or near_place, not both")
-			}
-			// A name several maps share most likely means the one in this territory.
-			origin, _, err := placeOrigin(s, place, nil)
-			if bad := (argError{}); errors.As(err, &bad) && strings.HasPrefix(bad.msg, "several") {
-				origin, _, err = placeOrigin(s, place, &code)
-			}
-			if err != nil {
-				return Result{}, err
-			}
-			data["near"], data["origin"] = place, map[string]float64{"lat": origin.Lat, "lng": origin.Lng}
-		}
-		if args.NearMe && s.Origin == nil {
-			return Result{}, needLocationError{}
-		}
-		if args.Together != nil && *args.Together {
-			data["together"] = true
+		data, err := quickLinkPlace(s, code, args.NearMe, args.NearPlace, args.Together)
+		if err != nil {
+			return Result{}, err
 		}
 		p := Proposal{
 			Target: territoryTarget(territoryID, code),
