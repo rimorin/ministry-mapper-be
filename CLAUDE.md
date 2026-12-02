@@ -125,9 +125,12 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - Seed ids are stable and meant to be hard-coded: `testcongalpha01`, `testmapalpha01a`, `admin@alpha.test` / `Test1234!`. Endpoint tests use `tests.ApiScenario`; `setupTestApp` re-registers routes and hooks per test app.
 - CI on PRs to master/staging: `go mod tidy && go mod verify`, `go build`, `go vet`, unit tests, plus the integration job. `go vet` is the only linter; a PostToolUse hook runs `gofmt -l` and `go vet` after each Go edit.
 - Run locally with `./scripts/start.sh` (exports `.env`, serves on :8090).
+- Releases: `/release` prepares the staging → master PR and, once the user merges it, checks the production deploy, health and Sentry. Merge release PRs with a merge commit, never rebase, so staging stays a plain ancestor of master.
 
 ## Conventions
 - Conventional Commits (`fix:`, `feat:`, `chore:`). No AI co-author trailers. Keep messages simple: a subject plus at most one short paragraph.
+- Finish what was asked: when the user asks to build, fix or apply something, or approves a plan, carry it through (implement, run the checks above and `code-review`, then commit and push to the branch in use, a feature branch or `staging`) without asking again. Ask first only for force-pushes, anything on `master`, Coolify or production changes, deleting branches or data, and choices the request leaves open.
+- Write it lean the first time (Simplicity First, the comment rule below); `/tidy` is the clean-up pass for finished work.
 - Comments record what the code cannot show — the constraint that forced this shape — not the investigation that found it, and not a restatement of the diff. Explain a thing once: a general rule belongs in this file, not repeated in every file that obeys it.
 - The README is tracked as `readme.md`; on this case-insensitive filesystem `git add README.md` stages nothing.
 - Migration and jobs conventions live in `.claude/rules/` and load when you touch `migrations/` or `internal/jobs/`.
