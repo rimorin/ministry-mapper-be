@@ -93,16 +93,16 @@ func registerSentryLogForwarding(app core.App) {
 		var entry sentry.LogEntry
 		switch l.Level {
 		case -4:
-			entry = sentry.NewLogger(e.Context).Error()
+			entry = sentry.NewLogger(e.App.Context()).Error()
 		case -3:
-			entry = sentry.NewLogger(e.Context).Warn()
+			entry = sentry.NewLogger(e.App.Context()).Warn()
 		case -1:
-			entry = sentry.NewLogger(e.Context).Debug()
+			entry = sentry.NewLogger(e.App.Context()).Debug()
 		default:
-			entry = sentry.NewLogger(e.Context).Info()
+			entry = sentry.NewLogger(e.App.Context()).Info()
 		}
 
-		entry = entry.WithCtx(e.Context).
+		entry = entry.WithCtx(e.App.Context()).
 			String("id", l.Id).
 			Int("level", l.Level).
 			String("created", l.Created.Time().Format(time.RFC3339))
