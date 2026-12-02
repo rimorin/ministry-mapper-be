@@ -732,6 +732,43 @@ func TestAssistantFeedback(t *testing.T) {
 			},
 		},
 		{
+			Name:   "an asker who has left the congregation can no longer change the answer",
+			Method: http.MethodPost,
+			URL:    "/assistant/feedback",
+			Body: body(map[string]any{"proposal": "00000000000000b3", "outcome": "done",
+				"pairs": []map[string]string{{"name": "Sis Ong", "user": "testuseralpha04"}}}),
+			Headers: jsonHeaders(adminToken),
+			BeforeTestFunc: func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
+				asked(t, app, e)
+				if _, err := app.DB().NewQuery(`UPDATE assistant_questions SET cards = {:cards} WHERE id = {:id}`).
+					Bind(dbx.Params{"id": question, "cards": `[{"proposal":{"id":"00000000000000b3","kind":"share_link",` +
+						`"people":[{"name":"Sis Ong"}]},"outcome":""}]`}).Execute(); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := app.DB().NewQuery(`DELETE FROM roles WHERE user = 'testuseralpha01' AND congregation = 'testcongalpha01'`).
+					Execute(); err != nil {
+					t.Fatal(err)
+				}
+			},
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  403,
+			ExpectedContent: []string{`"status":403`},
+			AfterTestFunc: func(t testing.TB, app *tests.TestApp, _ *http.Response) {
+				if links, err := app.FindAllRecords("assistant_name_links"); err != nil || len(links) != 0 {
+					t.Errorf("remembered %d pairings (%v), want none", len(links), err)
+				}
+				q, err := app.FindRecordById("assistant_questions", question)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var cards []assistant.Card
+				_ = q.UnmarshalJSONField("cards", &cards)
+				if len(cards) != 1 || cards[0].Outcome != "" {
+					t.Errorf("cards = %+v, want the outcome unchanged", cards)
+				}
+			},
+		},
+		{
 			Name:   "a malformed account in a pairing is refused",
 			Method: http.MethodPost,
 			URL:    "/assistant/feedback",

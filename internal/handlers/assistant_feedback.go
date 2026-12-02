@@ -93,6 +93,14 @@ func HandleAssistantFeedback(c *core.RequestEvent, app core.App) error {
 		if err != nil {
 			return err
 		}
+		// The pairings are the congregation's, so leaving it ends this too.
+		role, err := assistantRole(tx, c.Auth.Id, record.GetString("congregation"))
+		if err != nil {
+			return err
+		}
+		if role == "" {
+			return apis.NewForbiddenError("Congregation access required", nil)
+		}
 		if req.Rating != nil {
 			record.Set("rating", *req.Rating)
 			// A new rating replaces the old one's reason.
