@@ -268,12 +268,11 @@ func TestEnrichScope_Broadcast(t *testing.T) {
 					client.Set(apis.RealtimeClientAuthKey, sub.auth)
 				}
 				topic := c.collection + "/" + c.id
-				if sub.linkId != "" {
-					topic += "?options=" + url.QueryEscape(`{"headers":{"link-id":"`+sub.linkId+`"}}`)
-				}
 				if c.filter != "" {
 					topic = c.collection + "?options=" + url.QueryEscape(
 						`{"query":{"filter":`+strconv.Quote(c.filter)+`,"fields":"id"},"headers":{"link-id":"`+sub.linkId+`"}}`)
+				} else if sub.linkId != "" {
+					topic += "?options=" + url.QueryEscape(`{"headers":{"link-id":"`+sub.linkId+`"}}`)
 				}
 				client.Subscribe(topic)
 				app.SubscriptionsBroker().Register(client)

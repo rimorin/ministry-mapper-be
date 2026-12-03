@@ -38,20 +38,26 @@ const (
 	maxStartFloor    = 100
 )
 
-type mapCounts struct {
-	Floors int `db:"floors"`
-	Homes  int `db:"homes"`
-}
-
-// countMap is what a map holds now, for the routes that grow it to stay within
-// the limits above.
-func countMap(app core.App, mapId string) (mapCounts, error) {
-	var c mapCounts
+// requireMapRoom refuses growing a map past the limits above, for the routes
+// that add to an existing map.
+func requireMapRoom(app core.App, mapId string, addFloors, addHomes int) error {
+	var c struct {
+		Floors int `db:"floors"`
+		Homes  int `db:"homes"`
+	}
 	err := app.DB().NewQuery(`
 		SELECT COUNT(DISTINCT floor) AS floors, COUNT(*) AS homes
 		FROM addresses WHERE map = {:map}
 	`).Bind(dbx.Params{"map": mapId}).One(&c)
-	return c, err
+	switch {
+	case err != nil:
+		return newServerError(err)
+	case addFloors > 0 && c.Floors+addFloors > maxMapFloors:
+		return invalidValue(fmt.Sprintf("A map may have at most %d floors", maxMapFloors))
+	case c.Homes+addHomes > maxMapHomes:
+		return invalidValue(fmt.Sprintf("A map may have at most %d homes", maxMapHomes))
+	}
+	return nil
 }
 
 // mapFloors lists the floors of a new map: count floors from start upwards,

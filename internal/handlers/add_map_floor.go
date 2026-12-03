@@ -60,15 +60,8 @@ func HandleMapFloor(e *core.RequestEvent, app core.App) error {
 	if err != nil {
 		return apis.NewNotFoundError("Error fetching addresses", nil)
 	}
-	counts, err := countMap(app, mapId)
-	if err != nil {
-		return newServerError(err)
-	}
-	if counts.Floors >= maxMapFloors {
-		return apis.NewBadRequestError(fmt.Sprintf("A map may have at most %d floors", maxMapFloors), nil)
-	}
-	if counts.Homes+len(addresses) > maxMapHomes {
-		return apis.NewBadRequestError(fmt.Sprintf("A map may have at most %d homes", maxMapHomes), nil)
+	if err := requireMapRoom(app, mapId, 1, len(addresses)); err != nil {
+		return err
 	}
 
 	err = app.RunInTransaction(func(txApp core.App) error {

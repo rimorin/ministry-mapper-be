@@ -38,6 +38,9 @@ func HandleMapAdd(e *core.RequestEvent, app core.App) error {
 	if !ok || len(codesRaw) == 0 {
 		return apis.NewBadRequestError("codes array is required and cannot be empty", nil)
 	}
+	if len(codesRaw) > maxMapHomes {
+		return invalidValue(fmt.Sprintf("A map may have at most %d homes", maxMapHomes))
+	}
 
 	var codes []string
 	seen := make(map[string]bool)
@@ -103,12 +106,8 @@ func HandleMapAdd(e *core.RequestEvent, app core.App) error {
 	if err != nil {
 		return apis.NewNotFoundError("Error fetching floors", nil)
 	}
-	counts, err := countMap(app, mapId)
-	if err != nil {
-		return newServerError(err)
-	}
-	if counts.Homes+len(validCodes)*len(floors) > maxMapHomes {
-		return apis.NewBadRequestError(fmt.Sprintf("A map may have at most %d homes", maxMapHomes), nil)
+	if err := requireMapRoom(app, mapId, 0, len(validCodes)*len(floors)); err != nil {
+		return err
 	}
 
 	defaultCode, err := fetchDefaultCongregationOption(app, mapData.GetString("congregation"))

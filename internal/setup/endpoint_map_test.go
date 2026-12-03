@@ -564,7 +564,29 @@ func TestHandleMapAdd_Integration(t *testing.T) {
 				"Authorization": adminToken,
 			},
 			TestAppFactory:  setupTestApp,
-			ExpectedStatus:  400,
+			ExpectedStatus:  422,
+			ExpectedContent: []string{`at most 5000 homes`},
+		},
+		{
+			Name:   "admin cannot add codes that take a full map past its homes",
+			Method: http.MethodPost,
+			URL:    "/map/code/add",
+			Body:   strings.NewReader(`{"map":"testmapalpha01b","codes":["NEW1"]}`),
+			Headers: map[string]string{
+				"Content-Type":  "application/json",
+				"Authorization": adminToken,
+			},
+			TestAppFactory: setupTestApp,
+			BeforeTestFunc: func(t testing.TB, app *tests.TestApp, _ *core.ServeEvent) {
+				if _, err := app.DB().NewQuery(`
+					WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
+					INSERT INTO addresses (id, map, code, floor)
+					SELECT printf('caphome%08d', i), 'testmapalpha01b', 'H' || i, 1 FROM n
+				`).Execute(); err != nil {
+					t.Fatal(err)
+				}
+			},
+			ExpectedStatus:  422,
 			ExpectedContent: []string{`at most 5000 homes`},
 		},
 		{
@@ -986,7 +1008,7 @@ func TestHandleMapFloorAdd(t *testing.T) {
 					}
 				}
 			},
-			ExpectedStatus:  400,
+			ExpectedStatus:  422,
 			ExpectedContent: []string{`at most 100 floors`},
 		},
 		{
