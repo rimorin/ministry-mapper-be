@@ -57,6 +57,12 @@ func HandleMapAdd(e *core.RequestEvent, app core.App) error {
 				nil,
 			)
 		}
+		if len(code) > maxAddressCodeRunes {
+			return apis.NewBadRequestError(
+				fmt.Sprintf("Invalid code at index %d: at most %d characters", i, maxAddressCodeRunes),
+				nil,
+			)
+		}
 
 		if seen[code] {
 			return apis.NewBadRequestError(
@@ -96,6 +102,13 @@ func HandleMapAdd(e *core.RequestEvent, app core.App) error {
 	floors, err := fetchMapFloors(app, mapId)
 	if err != nil {
 		return apis.NewNotFoundError("Error fetching floors", nil)
+	}
+	counts, err := countMap(app, mapId)
+	if err != nil {
+		return newServerError(err)
+	}
+	if counts.Homes+len(validCodes)*len(floors) > maxMapHomes {
+		return apis.NewBadRequestError(fmt.Sprintf("A map may have at most %d homes", maxMapHomes), nil)
 	}
 
 	defaultCode, err := fetchDefaultCongregationOption(app, mapData.GetString("congregation"))

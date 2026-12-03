@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"ganigeorgiev.com/pocketbase/dbx"
@@ -36,6 +37,9 @@ func HandleCreateAddress(c *core.RequestEvent, app core.App) error {
 
 	if !codeFormatRegex.MatchString(req.Code) {
 		return apis.NewBadRequestError("code must contain only alphanumeric characters and hyphens", nil)
+	}
+	if len(req.Code) > maxAddressCodeRunes {
+		return invalidValue("Invalid code")
 	}
 
 	if !AuthorizeMapAccess(c, app, req.MapId) {
@@ -90,6 +94,13 @@ func HandleCreateAddress(c *core.RequestEvent, app core.App) error {
 		)
 		if existing != nil {
 			return apis.NewBadRequestError("Address code already exists on this floor", nil)
+		}
+		counts, err := countMap(txApp, req.MapId)
+		if err != nil {
+			return err
+		}
+		if counts.Homes >= maxMapHomes {
+			return invalidValue(fmt.Sprintf("A map may have at most %d homes", maxMapHomes))
 		}
 
 		sequence, err := fetchMapMaxSequence(txApp, req.MapId)

@@ -38,6 +38,22 @@ const (
 	maxStartFloor    = 100
 )
 
+type mapCounts struct {
+	Floors int `db:"floors"`
+	Homes  int `db:"homes"`
+}
+
+// countMap is what a map holds now, for the routes that grow it to stay within
+// the limits above.
+func countMap(app core.App, mapId string) (mapCounts, error) {
+	var c mapCounts
+	err := app.DB().NewQuery(`
+		SELECT COUNT(DISTINCT floor) AS floors, COUNT(*) AS homes
+		FROM addresses WHERE map = {:map}
+	`).Bind(dbx.Params{"map": mapId}).One(&c)
+	return c, err
+}
+
 // mapFloors lists the floors of a new map: count floors from start upwards,
 // with no floor 0.
 func mapFloors(start, count int) []int {

@@ -1898,6 +1898,19 @@ func TestAuthHook_TerritoriesUpdateRequest(t *testing.T) {
 
 	scenarios := []tests.ApiScenario{
 		{
+			Name:   "admin cannot move a territory to another congregation",
+			Method: http.MethodPatch,
+			URL:    "/api/collections/territories/records/testterralpha01",
+			Body:   strings.NewReader(`{"congregation":"testcongbeta001"}`),
+			Headers: map[string]string{
+				"Content-Type":  "application/json",
+				"Authorization": adminToken,
+			},
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  400,
+			ExpectedContent: []string{`"A territory cannot be moved to another congregation."`},
+		},
+		{
 			Name:            "unauthenticated request cannot find territory (404)",
 			Method:          http.MethodPatch,
 			URL:             "/api/collections/territories/records/testterralpha01",
@@ -3249,6 +3262,19 @@ func TestAuthHook_MessagesUpdateRequest(t *testing.T) {
 			TestAppFactory:  setupTestApp,
 			ExpectedStatus:  200,
 			ExpectedContent: []string{`"testmsgalpha01a"`},
+		},
+		{
+			Name:   "admin cannot move a message to another congregation's map",
+			Method: http.MethodPatch,
+			URL:    "/api/collections/messages/records/testmsgalpha01a",
+			Body:   strings.NewReader(`{"map":"testmapbeta001a","congregation":"testcongbeta001"}`),
+			Headers: map[string]string{
+				"Content-Type":  "application/json",
+				"Authorization": adminToken,
+			},
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  400,
+			ExpectedContent: []string{`"A message cannot be moved to another map or congregation."`},
 		},
 		{
 			Name:   "congregation mutation in body does not bypass auth (403 for beta admin)",

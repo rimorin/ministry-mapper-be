@@ -5,7 +5,9 @@ import (
 	"regexp"
 	"strings"
 
+	"ganigeorgiev.com/fexpr"
 	"ganigeorgiev.com/pocketbase/dbx"
+	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
@@ -78,7 +80,14 @@ func ScopeListQuery(app core.App) func(*core.RequestEvent) error {
 			return e.Next()
 		}
 
-		query.Set("filter", "("+filter+") && ("+allowed+")")
+		// Pasted in as text, a filter that does not parse alone, such as
+		// `a="x") || (b="y"`, closes its parenthesis early and leaves the scope
+		// behind. The newline ends a trailing `//` comment, which would
+		// otherwise swallow the closing parenthesis.
+		if _, err := fexpr.Parse(filter); err != nil {
+			return apis.NewBadRequestError("Invalid filter", nil)
+		}
+		query.Set("filter", "("+filter+"\n) && ("+allowed+")")
 		e.Request.URL.RawQuery = query.Encode()
 		return e.Next()
 	}
