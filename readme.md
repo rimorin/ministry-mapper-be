@@ -28,7 +28,6 @@ Stores territories, enforces who may see and change them, and runs the scheduled
 | 📑 **Reports** | Monthly and on-demand Excel reports, with an optional OpenAI summary |
 | 🤖 **Assistant** | Answers staff questions about their congregation and prepares changes for them to confirm |
 | 👤 **Account lifecycle** | Warns, then disables, accounts that stay inactive or never get a role |
-| 🎛️ **Feature flags** | Every scheduled job is behind a LaunchDarkly flag |
 | 🔍 **Monitoring** | Sentry for errors and job panics; `GET /api/db-health` for uptime checks |
 
 ## Architecture
