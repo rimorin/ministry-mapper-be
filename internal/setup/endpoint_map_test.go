@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tests"
 )
@@ -534,7 +535,60 @@ func TestHandleMapAdd_Integration(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	tooMany := make([]string, 5001)
+	for i := range tooMany {
+		tooMany[i] = fmt.Sprintf(`"C%d"`, i)
+	}
+
 	scenarios := []tests.ApiScenario{
+		{
+			Name:   "admin cannot add a code longer than the limit",
+			Method: http.MethodPost,
+			URL:    "/map/code/add",
+			Body:   strings.NewReader(`{"map":"testmapalpha01b","codes":["` + strings.Repeat("A", 31) + `"]}`),
+			Headers: map[string]string{
+				"Content-Type":  "application/json",
+				"Authorization": adminToken,
+			},
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  400,
+			ExpectedContent: []string{`at most 30 characters`},
+		},
+		{
+			Name:   "admin cannot add more homes than a map may hold",
+			Method: http.MethodPost,
+			URL:    "/map/code/add",
+			Body:   strings.NewReader(`{"map":"testmapalpha01b","codes":[` + strings.Join(tooMany, ",") + `]}`),
+			Headers: map[string]string{
+				"Content-Type":  "application/json",
+				"Authorization": adminToken,
+			},
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  422,
+			ExpectedContent: []string{`at most 5000 homes`},
+		},
+		{
+			Name:   "admin cannot add codes that take a full map past its homes",
+			Method: http.MethodPost,
+			URL:    "/map/code/add",
+			Body:   strings.NewReader(`{"map":"testmapalpha01b","codes":["NEW1"]}`),
+			Headers: map[string]string{
+				"Content-Type":  "application/json",
+				"Authorization": adminToken,
+			},
+			TestAppFactory: setupTestApp,
+			BeforeTestFunc: func(t testing.TB, app *tests.TestApp, _ *core.ServeEvent) {
+				if _, err := app.DB().NewQuery(`
+					WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
+					INSERT INTO addresses (id, map, code, floor)
+					SELECT printf('caphome%08d', i), 'testmapalpha01b', 'H' || i, 1 FROM n
+				`).Execute(); err != nil {
+					t.Fatal(err)
+				}
+			},
+			ExpectedStatus:  422,
+			ExpectedContent: []string{`at most 5000 homes`},
+		},
 		{
 			Name:   "conductor cannot add address code (403)",
 			Method: http.MethodPost,
@@ -936,6 +990,27 @@ func TestHandleMapFloorAdd(t *testing.T) {
 	}
 
 	scenarios := []tests.ApiScenario{
+		{
+			Name:   "admin cannot add a floor past the limit",
+			Method: http.MethodPost,
+			URL:    "/map/floor/add",
+			Body:   strings.NewReader(`{"map":"testmapalpha01b","add_higher":true}`),
+			Headers: map[string]string{
+				"Content-Type":  "application/json",
+				"Authorization": adminToken,
+			},
+			TestAppFactory: setupTestApp,
+			BeforeTestFunc: func(t testing.TB, app *tests.TestApp, _ *core.ServeEvent) {
+				for floor := 2; floor <= 101; floor++ {
+					if _, err := app.DB().NewQuery(`INSERT INTO addresses (id, map, code, floor) VALUES ({:id}, 'testmapalpha01b', 'CAP', {:floor})`).
+						Bind(dbx.Params{"id": fmt.Sprintf("capfloor%07d", floor), "floor": floor}).Execute(); err != nil {
+						t.Fatal(err)
+					}
+				}
+			},
+			ExpectedStatus:  422,
+			ExpectedContent: []string{`at most 100 floors`},
+		},
 		{
 			Name:   "conductor cannot add floor (403)",
 			Method: http.MethodPost,

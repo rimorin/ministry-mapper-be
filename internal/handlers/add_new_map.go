@@ -38,6 +38,28 @@ const (
 	maxStartFloor    = 100
 )
 
+// requireMapRoom refuses growing a map past the limits above, for the routes
+// that add to an existing map.
+func requireMapRoom(app core.App, mapId string, addFloors, addHomes int) error {
+	var c struct {
+		Floors int `db:"floors"`
+		Homes  int `db:"homes"`
+	}
+	err := app.DB().NewQuery(`
+		SELECT COUNT(DISTINCT floor) AS floors, COUNT(*) AS homes
+		FROM addresses WHERE map = {:map}
+	`).Bind(dbx.Params{"map": mapId}).One(&c)
+	switch {
+	case err != nil:
+		return newServerError(err)
+	case addFloors > 0 && c.Floors+addFloors > maxMapFloors:
+		return invalidValue(fmt.Sprintf("A map may have at most %d floors", maxMapFloors))
+	case c.Homes+addHomes > maxMapHomes:
+		return invalidValue(fmt.Sprintf("A map may have at most %d homes", maxMapHomes))
+	}
+	return nil
+}
+
 // mapFloors lists the floors of a new map: count floors from start upwards,
 // with no floor 0.
 func mapFloors(start, count int) []int {

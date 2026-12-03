@@ -98,6 +98,26 @@ func TestListTotalsCountOnlyVisibleRows(t *testing.T) {
 				WHERE congregation = 'testcongalpha01' AND expiry_date > datetime('now')`),
 		},
 		{
+			Name:            "a filter that closes its parenthesis early is refused",
+			Method:          http.MethodGet,
+			URL:             list("assignments", `id != "") || (user="`+publisherUserID+`"`),
+			Headers:         map[string]string{"Authorization": publisherToken},
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  400,
+			ExpectedContent: []string{`"status":400`},
+		},
+		{
+			Name:            "a trailing comment does not swallow the scope",
+			Method:          http.MethodGet,
+			URL:             list("assignments", `user="testuseralpha02" || id != "" // note`),
+			Headers:         map[string]string{"Authorization": conductorToken},
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  200,
+			ExpectedContent: []string{`"totalItems"`},
+			AfterTestFunc: totalIs(`SELECT COUNT(*) FROM assignments
+				WHERE congregation = 'testcongalpha01' AND expiry_date > datetime('now')`),
+		},
+		{
 			// An account with no staff role, as anyone gets by signing up.
 			Name:            "an account with no staff role counts nothing but its own",
 			Method:          http.MethodGet,

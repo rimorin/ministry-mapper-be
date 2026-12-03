@@ -38,6 +38,9 @@ func HandleMapAdd(e *core.RequestEvent, app core.App) error {
 	if !ok || len(codesRaw) == 0 {
 		return apis.NewBadRequestError("codes array is required and cannot be empty", nil)
 	}
+	if len(codesRaw) > maxMapHomes {
+		return invalidValue(fmt.Sprintf("A map may have at most %d homes", maxMapHomes))
+	}
 
 	var codes []string
 	seen := make(map[string]bool)
@@ -54,6 +57,12 @@ func HandleMapAdd(e *core.RequestEvent, app core.App) error {
 		if !codeFormatRegex.MatchString(code) {
 			return apis.NewBadRequestError(
 				fmt.Sprintf("Invalid code at index %d: '%s' must contain only alphanumeric characters and hyphens", i, code),
+				nil,
+			)
+		}
+		if len(code) > maxAddressCodeRunes {
+			return apis.NewBadRequestError(
+				fmt.Sprintf("Invalid code at index %d: at most %d characters", i, maxAddressCodeRunes),
 				nil,
 			)
 		}
@@ -96,6 +105,9 @@ func HandleMapAdd(e *core.RequestEvent, app core.App) error {
 	floors, err := fetchMapFloors(app, mapId)
 	if err != nil {
 		return apis.NewNotFoundError("Error fetching floors", nil)
+	}
+	if err := requireMapRoom(app, mapId, 0, len(validCodes)*len(floors)); err != nil {
+		return err
 	}
 
 	defaultCode, err := fetchDefaultCongregationOption(app, mapData.GetString("congregation"))

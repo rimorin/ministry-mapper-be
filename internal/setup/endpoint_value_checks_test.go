@@ -59,6 +59,7 @@ func TestAddressRoutesCheckValues(t *testing.T) {
 		{"add: floor out of range", "/address/add", add(`"floor":100000`), "Invalid floor"},
 		{"add: address_id not an id", "/address/add", add(`"address_id":"../../etc"`), "Invalid address_id"},
 		{"add: another congregation's option", "/address/add", add(`"add_option_ids":["testoptibeta001"]`), "Invalid option"},
+		{"add: oversized code", "/address/add", strings.NewReader(`{"map_id":"testmapalpha01a","code":"` + strings.Repeat("a", 31) + `"}`), "Invalid code"},
 	}
 
 	scenarios := make([]tests.ApiScenario, 0, len(refusals)+2)

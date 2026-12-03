@@ -722,6 +722,18 @@ func RegisterAuthHooks(app core.App) {
 		)
 	})
 
+	// The subscribe check runs once, so without this an open connection keeps
+	// receiving a map's rows after its link expires or the role is removed.
+	for name := range protectedCollections {
+		app.OnRecordEnrich(name).BindFunc(func(e *core.RecordEnrichEvent) error {
+			mapId := e.Record.GetString("map")
+			return scopeEnrich(e,
+				func(auth *core.Record) bool { return authorizeUserForMap(app, auth.Id, mapId) },
+				func(linkId string) bool { return AuthorizeLinkAccess(app, linkId, mapId) },
+			)
+		})
+	}
+
 	// options LIST: validate auth user has role in every congregation in the filter,
 	// or link-id belongs to the single congregation queried.
 	app.OnRecordsListRequest("options").BindFunc(func(e *core.RecordsListRequestEvent) error {
@@ -914,6 +926,15 @@ func RegisterAuthHooks(app core.App) {
 	app.OnRecordUpdateRequest("messages").BindFunc(func(e *core.RecordRequestEvent) error {
 		return adminOnly(e, app, getCongId(e, true))
 	})
+	// The check above looks at the congregation the record had, as for roles.
+	app.OnRecordUpdateRequest("messages").BindFunc(func(e *core.RecordRequestEvent) error {
+		if original := e.Record.Original(); !e.HasSuperuserAuth() && original != nil &&
+			(e.Record.GetString("congregation") != original.GetString("congregation") ||
+				e.Record.GetString("map") != original.GetString("map")) {
+			return apis.NewBadRequestError("A message cannot be moved to another map or congregation", nil)
+		}
+		return e.Next()
+	})
 	app.OnRecordDeleteRequest("messages").BindFunc(func(e *core.RecordRequestEvent) error {
 		return adminOnly(e, app, getCongId(e, true))
 	})
@@ -956,6 +977,13 @@ func RegisterAuthHooks(app core.App) {
 	})
 	app.OnRecordUpdateRequest("territories").BindFunc(func(e *core.RecordRequestEvent) error {
 		return adminOnly(e, app, getCongId(e, true))
+	})
+	app.OnRecordUpdateRequest("territories").BindFunc(func(e *core.RecordRequestEvent) error {
+		if original := e.Record.Original(); !e.HasSuperuserAuth() && original != nil &&
+			e.Record.GetString("congregation") != original.GetString("congregation") {
+			return apis.NewBadRequestError("A territory cannot be moved to another congregation", nil)
+		}
+		return e.Next()
 	})
 	app.OnRecordDeleteRequest("territories").BindFunc(func(e *core.RecordRequestEvent) error {
 		return adminOnly(e, app, getCongId(e, true))

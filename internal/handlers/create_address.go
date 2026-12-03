@@ -37,6 +37,9 @@ func HandleCreateAddress(c *core.RequestEvent, app core.App) error {
 	if !codeFormatRegex.MatchString(req.Code) {
 		return apis.NewBadRequestError("code must contain only alphanumeric characters and hyphens", nil)
 	}
+	if len(req.Code) > maxAddressCodeRunes {
+		return invalidValue("Invalid code")
+	}
 
 	if !AuthorizeMapAccess(c, app, req.MapId) {
 		return apis.NewForbiddenError("Unauthorized", nil)
@@ -90,6 +93,9 @@ func HandleCreateAddress(c *core.RequestEvent, app core.App) error {
 		)
 		if existing != nil {
 			return apis.NewBadRequestError("Address code already exists on this floor", nil)
+		}
+		if err := requireMapRoom(txApp, req.MapId, 0, 1); err != nil {
+			return err
 		}
 
 		sequence, err := fetchMapMaxSequence(txApp, req.MapId)

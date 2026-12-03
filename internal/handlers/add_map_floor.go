@@ -60,6 +60,9 @@ func HandleMapFloor(e *core.RequestEvent, app core.App) error {
 	if err != nil {
 		return apis.NewNotFoundError("Error fetching addresses", nil)
 	}
+	if err := requireMapRoom(app, mapId, 1, len(addresses)); err != nil {
+		return err
+	}
 
 	err = app.RunInTransaction(func(txApp core.App) error {
 		if add_higher {

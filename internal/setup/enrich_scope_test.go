@@ -5,6 +5,7 @@ package setup
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -208,11 +209,25 @@ func TestEnrichScope_Broadcast(t *testing.T) {
 		want   bool
 	}
 
+	// A map's rows are subscribed to by filter, not by id: their view rules
+	// are superuser-only. Saving one unchanged still broadcasts it.
+	mapRows := []subscriber{
+		{"member", member, "", true},
+		{"other congregation", foreign, "", false},
+		{"valid link", nil, "testassignalpha01", true},
+		{"expired link", nil, "testassignexprd01", false},
+		{"link for another map", nil, "testassignbeta001", false},
+	}
+
 	for _, c := range []struct {
 		collection, id, field string
+		filter                string
 		subscribers           []subscriber
 	}{
-		{"maps", "testmapalpha01a", "description", []subscriber{
+		{"addresses", "", "", `map="testmapalpha01a"`, mapRows},
+		{"address_options", "", "", `map="testmapalpha01a"`, mapRows},
+		{"messages", "", "", `map="testmapalpha01a"`, mapRows},
+		{"maps", "testmapalpha01a", "description", "", []subscriber{
 			{"member", member, "", true},
 			{"other congregation", foreign, "", false},
 			{"valid link", nil, "testassignalpha01", true},
@@ -220,20 +235,20 @@ func TestEnrichScope_Broadcast(t *testing.T) {
 			{"link for another map", nil, "testassignbeta001", false},
 			{"superuser", superuser, "", true},
 		}},
-		{"territories", "testterralpha01", "description", []subscriber{
+		{"territories", "testterralpha01", "description", "", []subscriber{
 			{"member", member, "", true},
 			{"other congregation", foreign, "", false},
 		}},
-		{"congregations", "testcongalpha01", "name", []subscriber{
+		{"congregations", "testcongalpha01", "name", "", []subscriber{
 			{"member", member, "", true},
 			{"other congregation", foreign, "", false},
 		}},
-		{"groups", "testgroupalpha1", "name", []subscriber{
+		{"groups", "testgroupalpha1", "name", "", []subscriber{
 			{"member", member, "", true},
 			{"other congregation", foreign, "", false},
 			{"link", nil, "testassignalpha01", false},
 		}},
-		{"users", "testuseralpha03", "name", []subscriber{
+		{"users", "testuseralpha03", "name", "", []subscriber{
 			{"the user", alphaReadonly, "", true},
 			{"co-member", member, "", true},
 			{"conductor elsewhere", foreignConductor, "", false},
@@ -253,7 +268,10 @@ func TestEnrichScope_Broadcast(t *testing.T) {
 					client.Set(apis.RealtimeClientAuthKey, sub.auth)
 				}
 				topic := c.collection + "/" + c.id
-				if sub.linkId != "" {
+				if c.filter != "" {
+					topic = c.collection + "?options=" + url.QueryEscape(
+						`{"query":{"filter":`+strconv.Quote(c.filter)+`,"fields":"id"},"headers":{"link-id":"`+sub.linkId+`"}}`)
+				} else if sub.linkId != "" {
 					topic += "?options=" + url.QueryEscape(`{"headers":{"link-id":"`+sub.linkId+`"}}`)
 				}
 				client.Subscribe(topic)
@@ -276,11 +294,19 @@ func TestEnrichScope_Broadcast(t *testing.T) {
 			}
 			defer close(stop)
 
-			record, err := app.FindRecordById(c.collection, c.id)
+			var record *core.Record
+			var err error
+			if c.filter != "" {
+				record, err = app.FindFirstRecordByFilter(c.collection, c.filter)
+			} else {
+				record, err = app.FindRecordById(c.collection, c.id)
+			}
 			if err != nil {
 				t.Fatal(err)
 			}
-			record.Set(c.field, "broadcast probe")
+			if c.field != "" {
+				record.Set(c.field, "broadcast probe")
+			}
 			if err := app.Save(record); err != nil {
 				t.Fatal(err)
 			}
