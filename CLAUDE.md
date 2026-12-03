@@ -2,7 +2,7 @@
 
 Go/PocketBase backend for Ministry Mapper (door-to-door ministry territory management): a congregation has territories, a territory has maps, a map has addresses (household units). Publishers work maps through time-limited link tokens; admins manage everything through custom routes.
 
-Trust code over docs: `readme.md`'s aggregate, quicklink and scheduled-job sections are verified against source; treat the rest as unverified.
+`readme.md` was checked against the source on 2026-12-03. Trust the code where they differ, and update the readme when a route, job or env var changes.
 
 ## Working principles
 From Andrej Karpathy's guidelines (github.com/multica-ai/andrej-karpathy-skills), reproduced verbatim.
