@@ -1,6 +1,8 @@
 package setup
 
 import (
+	"database/sql"
+	"errors"
 	"log"
 	"strings"
 	"time"
@@ -9,6 +11,7 @@ import (
 	"ministry-mapper/internal/handlers"
 	"ministry-mapper/internal/jobs"
 
+	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
@@ -100,6 +103,37 @@ func RegisterDomainHooks(app core.App) {
 		email := e.Record.GetString("email")
 		e.Record.Set("email", strings.ToLower(strings.TrimSpace(email)))
 		e.Record.SetEmailVisibility(true)
+		return e.Next()
+	})
+
+	// PocketBase matches the provider's email to an account, and to the
+	// account's email before marking it verified, letter for letter. Apple
+	// keeps the capitals of the Apple ID, so without this an account is
+	// missed: the sign-in fails as a duplicate or stays unverified. The match
+	// ignores case, then hands PocketBase the email as the account stores it
+	// (lowercase for a new one, as the create hook above saves it).
+	app.OnRecordAuthWithOAuth2Request("users").BindFunc(func(e *core.RecordAuthWithOAuth2RequestEvent) error {
+		email := e.OAuth2User.Email
+		if e.Record == nil && email != "" {
+			record := &core.Record{}
+			err := e.App.RecordQuery(e.Collection).
+				AndWhere(dbx.NewExp("[[email]] = {:email} COLLATE NOCASE", dbx.Params{"email": email})).
+				Limit(1).
+				One(record)
+			switch {
+			case err == nil:
+				e.Record = record
+				e.IsNewRecord = false
+			case !errors.Is(err, sql.ErrNoRows):
+				return e.InternalServerError("Failed OAuth2 auth record check.", err)
+			}
+		}
+		switch {
+		case e.Record == nil:
+			e.OAuth2User.Email = strings.ToLower(email)
+		case strings.EqualFold(e.Record.Email(), email):
+			e.OAuth2User.Email = e.Record.Email()
+		}
 		return e.Next()
 	})
 
