@@ -11,6 +11,7 @@ import (
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 	"github.com/mailersend/mailersend-go"
 )
 
@@ -20,20 +21,22 @@ type Recipient struct {
 	Email string `db:"email"`
 }
 
-// fetchCongregationRecipients returns the congregation's administrators
-// (adminOnly) or its conductors and read-only users (!adminOnly). Publishers
-// are never emailed: they read instructions on the map they are given.
-func fetchCongregationRecipients(app core.App, congregationId string, adminOnly bool) ([]Recipient, error) {
-	roleCond := "roles.role = 'administrator'"
-	if !adminOnly {
-		roleCond = "roles.role IN ('conductor', 'read_only')"
-	}
+// fetchCongregationRecipients returns the congregation's administrators.
+func fetchCongregationRecipients(app core.App, congregationId string) ([]Recipient, error) {
 	recipients := []Recipient{}
 	err := app.DB().Select("users.*").From("users").
-		InnerJoin("roles", dbx.NewExp("roles.user = users.id and "+roleCond)).
+		InnerJoin("roles", dbx.NewExp("roles.user = users.id and roles.role = 'administrator'")).
 		Where(dbx.NewExp("roles.congregation = {:congregation}", dbx.Params{"congregation": congregationId})).
 		All(&recipients)
 	return recipients, err
+}
+
+// retryWindow bounds how long the email jobs keep trying a message whose email
+// has not gone out.
+const retryWindow = 24 * time.Hour
+
+func retryCutoff() string {
+	return types.NowDateTime().Add(-retryWindow).String()
 }
 
 // loadCongregationLocation returns the congregation's timezone, falling back to UTC.

@@ -94,7 +94,7 @@ func TestProposePinMessage(t *testing.T) {
 	s := adminScope(t, alphaCong, "testuseralpha01")
 	p := propose(t, s, proposePinMessage, `{"map": "Blk 100A", "message": " Knock softly after 9pm "}`)
 	if p.Kind != "pin_message" || p.Value != "Knock softly after 9pm" ||
-		strings.Join(p.Warnings, ",") != "emails_everyone" || p.Target.ID != "testmapalpha01a" {
+		len(p.Warnings) != 0 || p.Target.ID != "testmapalpha01a" {
 		t.Fatalf("proposal = %+v", p)
 	}
 	_, err := proposePinMessage.Run(s, json.RawMessage(`{"map": "Blk 100A", "message": ""}`))

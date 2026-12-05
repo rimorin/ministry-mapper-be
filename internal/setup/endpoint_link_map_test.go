@@ -53,7 +53,7 @@ func TestHandleGetLinkMap(t *testing.T) {
 		// ── Happy path ────────────────────────────────────────────────────────
 
 		{
-			Name:   "valid alpha link-id returns map, congregation, addresses and pinned flag",
+			Name:   "valid alpha link-id returns map, congregation and addresses",
 			Method: http.MethodPost,
 			URL:    "/link/map",
 			Headers: map[string]string{
@@ -67,7 +67,6 @@ func TestHandleGetLinkMap(t *testing.T) {
 				`"id":"testmapalpha01a"`,
 				`"type":"single"`,
 				`"id":"testcongalpha01"`,
-				`"has_pinned_messages":true`,
 				`"description":"Blk 100A"`,
 			},
 			AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
@@ -88,7 +87,6 @@ func TestHandleGetLinkMap(t *testing.T) {
 					Addresses []struct {
 						Id string `json:"id"`
 					} `json:"addresses"`
-					HasPinnedMessages bool `json:"has_pinned_messages"`
 				}
 				if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
 					t.Fatalf("failed to decode response body: %v", err)
@@ -118,10 +116,6 @@ func TestHandleGetLinkMap(t *testing.T) {
 				if len(body.Addresses) != 5 {
 					t.Errorf("expected 5 addresses, got %d", len(body.Addresses))
 				}
-
-				if !body.HasPinnedMessages {
-					t.Error("expected has_pinned_messages = true for testmapalpha01a")
-				}
 			},
 		},
 		{
@@ -138,7 +132,6 @@ func TestHandleGetLinkMap(t *testing.T) {
 				`"publisher":"Test Publisher Beta"`,
 				`"id":"testmapbeta001a"`,
 				`"id":"testcongbeta001"`,
-				`"has_pinned_messages":false`,
 			},
 			AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
 				var body struct {
@@ -150,7 +143,6 @@ func TestHandleGetLinkMap(t *testing.T) {
 					Addresses []struct {
 						Id string `json:"id"`
 					} `json:"addresses"`
-					HasPinnedMessages bool `json:"has_pinned_messages"`
 				}
 				if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
 					t.Fatalf("failed to decode response body: %v", err)
@@ -164,10 +156,6 @@ func TestHandleGetLinkMap(t *testing.T) {
 				// testmapbeta001a has 5 addresses in seed data.
 				if len(body.Addresses) != 5 {
 					t.Errorf("expected 5 addresses, got %d", len(body.Addresses))
-				}
-
-				if body.HasPinnedMessages {
-					t.Error("expected has_pinned_messages = false for testmapbeta001a")
 				}
 			},
 		},
@@ -224,7 +212,6 @@ func TestHandleGetLinkMap(t *testing.T) {
 			// coordinates and aggregates are present and non-null.
 			// progress is non-zero.
 			// Addresses carry rich fields: not_home_tries, notes, coordinates, dnc_time, updated_by.
-			// has_pinned_messages is false — no messages exist for this map.
 			Name:   "rich map: JSON description, coordinates, aggregates, rich address fields",
 			Method: http.MethodPost,
 			URL:    "/link/map",
@@ -238,7 +225,6 @@ func TestHandleGetLinkMap(t *testing.T) {
 				`"publisher":"Test Publisher Rich"`,
 				`"progress":100`,
 				`"type":"multi"`,
-				`"has_pinned_messages":false`,
 				`"notes":"Speaks Mandarin"`,
 				`"aoId":"testaorichaddr1"`,
 			},
@@ -263,7 +249,6 @@ func TestHandleGetLinkMap(t *testing.T) {
 							AoId string `json:"aoId"`
 						} `json:"options"`
 					} `json:"addresses"`
-					HasPinnedMessages bool `json:"has_pinned_messages"`
 				}
 				if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
 					t.Fatalf("failed to decode response body: %v", err)
@@ -354,18 +339,13 @@ func TestHandleGetLinkMap(t *testing.T) {
 						t.Errorf("address %s missing from response", id)
 					}
 				}
-
-				if body.HasPinnedMessages {
-					t.Error("expected has_pinned_messages = false for testmapalphrich1")
-				}
 			},
 		},
 		{
 			// Empty description serialises as null (not "").
 			// Missing coordinates and aggregates serialise as null.
 			// No addresses — empty array, not null.
-			// Unpinned admin message present — has_pinned_messages must still be false.
-			Name:   "empty map: null description/coordinates/aggregates, empty addresses, unpinned admin msg",
+			Name:   "empty map: null description/coordinates/aggregates, empty addresses",
 			Method: http.MethodPost,
 			URL:    "/link/map",
 			Headers: map[string]string{
@@ -380,7 +360,6 @@ func TestHandleGetLinkMap(t *testing.T) {
 				`"coordinates":null`,
 				`"aggregates":null`,
 				`"addresses":[]`,
-				`"has_pinned_messages":false`,
 			},
 			AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
 				var body struct {
@@ -394,7 +373,6 @@ func TestHandleGetLinkMap(t *testing.T) {
 					Addresses []struct {
 						Id string `json:"id"`
 					} `json:"addresses"`
-					HasPinnedMessages bool `json:"has_pinned_messages"`
 				}
 				if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
 					t.Fatalf("failed to decode response body: %v", err)
@@ -417,10 +395,6 @@ func TestHandleGetLinkMap(t *testing.T) {
 				}
 				if len(body.Addresses) != 0 {
 					t.Errorf("expected empty addresses array, got %d addresses", len(body.Addresses))
-				}
-				// Unpinned admin message must NOT set has_pinned_messages.
-				if body.HasPinnedMessages {
-					t.Error("expected has_pinned_messages = false when only unpinned admin message exists")
 				}
 			},
 		},

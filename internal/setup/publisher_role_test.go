@@ -100,6 +100,7 @@ func TestPublisher_StaffSurfacesAreRefused(t *testing.T) {
 			`{"address_id":"x","map_id":"testmapalpha01a","status":"done"}`, 403},
 		{"quicklink", http.MethodPost, "/territory/link",
 			`{"territory":"testterralpha01","coordinates":{"lat":1.3,"lng":103.8},"publisher":"Alpha Publisher"}`, 403},
+		{"message inbox", http.MethodPost, "/messages/inbox", `{"congregation":"testcongalpha01"}`, 403},
 		{"account search", http.MethodPost, "/user/search",
 			`{"congregation":"testcongalpha01","query":"Beta"}`, 403},
 		{"assistant", http.MethodPost, "/assistant/ask",

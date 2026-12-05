@@ -106,7 +106,7 @@ func ProcessNote(congID string, app core.App, timeBuffer time.Duration) error {
 		return nil
 	}
 
-	recipients, err := fetchCongregationRecipients(app, congID, true)
+	recipients, err := fetchCongregationRecipients(app, congID)
 	if err != nil {
 		log.Println("Error fetching recipients:", err)
 		return err

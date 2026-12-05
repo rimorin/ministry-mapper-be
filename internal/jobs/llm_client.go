@@ -13,8 +13,8 @@ import (
 	"github.com/openai/openai-go/v3/shared"
 )
 
-// OverviewLLMResponse holds the parsed JSON output from the AI model for the notes,
-// messages and instructions emails. Todo is filled only by the messages shape.
+// OverviewLLMResponse holds the parsed JSON output from the AI model for the notes
+// and messages emails. Todo is filled only by the messages shape.
 type OverviewLLMResponse struct {
 	Overview string   `json:"overview"`
 	Todo     []string `json:"todo"`
@@ -52,7 +52,7 @@ func newLLMClient() *llmClient {
 const reportModel = openai.ChatModelGPT5_6Terra
 
 // One schema per response shape, so a caller can never receive a field its prompt did
-// not ask for — the notes and instructions prompts ask for "exactly one field". The
+// not ask for — the notes prompt asks for "exactly one field". The
 // messages shape adds a to-do list; strict mode has no maxItems, so the prompt caps it.
 var (
 	territoryReportSchema  = llm.JSONSchema("territory_report", "coverage", "needs_attention")

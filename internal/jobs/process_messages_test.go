@@ -65,11 +65,11 @@ func addMessage(t testing.TB, app core.App, mapID, message, createdBy, msgType s
 	return rec
 }
 
-func TestProcessMessages_MarksReadAfterSuccessfulSend(t *testing.T) {
+func TestProcessMessages_MarksNotifiedAndLeavesUnreadAfterSuccessfulSend(t *testing.T) {
 	app := setupMessagesTestApp(t)
 	sent := stubSend(t, nil)
 
-	if err := processMessages(app, 60); err != nil {
+	if err := processMessages(app); err != nil {
 		t.Fatalf("processMessages returned error: %v", err)
 	}
 
@@ -81,8 +81,19 @@ func TestProcessMessages_MarksReadAfterSuccessfulSend(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to reload message: %v", err)
 	}
-	if !msg.GetBool("read") {
-		t.Error("expected seeded unread publisher message to be marked read after a successful digest send")
+	if !msg.GetBool("notified") {
+		t.Error("expected the seeded publisher message to be marked notified after a successful digest send")
+	}
+	if msg.GetBool("read") {
+		t.Error("a digest must not mark a message read: only an administrator opening it does")
+	}
+
+	*sent = (*sent)[:0]
+	if err := processMessages(app); err != nil {
+		t.Fatalf("second processMessages returned error: %v", err)
+	}
+	if len(*sent) != 0 {
+		t.Errorf("a message already in a digest must not be sent again, got %d emails", len(*sent))
 	}
 }
 
@@ -91,7 +102,7 @@ func TestProcessMessages_ConsolidatesMultipleMapsIntoOneEmailPerCongregation(t *
 	second := addMessage(t, app, "testmapalpha01b", "Second map message", "Test Publisher 2", "publisher", false)
 	sent := stubSend(t, nil)
 
-	if err := processMessages(app, 60); err != nil {
+	if err := processMessages(app); err != nil {
 		t.Fatalf("processMessages returned error: %v", err)
 	}
 
@@ -108,16 +119,16 @@ func TestProcessMessages_ConsolidatesMultipleMapsIntoOneEmailPerCongregation(t *
 	if err != nil {
 		t.Fatalf("failed to reload second message: %v", err)
 	}
-	if !reloaded.GetBool("read") {
-		t.Error("expected second map's message to be marked read too")
+	if !reloaded.GetBool("notified") {
+		t.Error("expected second map's message to be marked notified too")
 	}
 }
 
-func TestProcessMessages_FailedSendLeavesMessagesUnread(t *testing.T) {
+func TestProcessMessages_FailedSendLeavesMessagesToNotify(t *testing.T) {
 	app := setupMessagesTestApp(t)
 	stubSend(t, assertError)
 
-	if err := processMessages(app, 60); err != nil {
+	if err := processMessages(app); err != nil {
 		t.Fatalf("processMessages should not itself return an error when a single congregation's send fails: %v", err)
 	}
 
@@ -125,8 +136,8 @@ func TestProcessMessages_FailedSendLeavesMessagesUnread(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to reload message: %v", err)
 	}
-	if msg.GetBool("read") {
-		t.Error("message should remain unread when the digest email failed to send")
+	if msg.GetBool("notified") {
+		t.Error("message should remain unnotified when the digest email failed to send")
 	}
 }
 
@@ -134,7 +145,7 @@ func TestProcessMessages_ExcludesAdministratorTypeMessages(t *testing.T) {
 	app := setupMessagesTestApp(t)
 	sent := stubSend(t, nil)
 
-	if err := processMessages(app, 60); err != nil {
+	if err := processMessages(app); err != nil {
 		t.Fatalf("processMessages returned error: %v", err)
 	}
 
@@ -147,17 +158,35 @@ func TestProcessMessages_ExcludesAdministratorTypeMessages(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to reload pinned message: %v", err)
 	}
-	if pinned.GetBool("read") {
-		t.Error("administrator-type message should not be marked read by the publisher/conductor digest")
+	if pinned.GetBool("notified") {
+		t.Error("administrator-type message should not be marked notified by the publisher/conductor digest")
 	}
 }
 
 var assertError = errors.New("stubbed send failure")
 
-// TestProcessMessages_IncludesOldBacklogMessages guards against a regression
-// where an added recency filter on the per-congregation fetch made any
-// message older than the discovery window permanently unreachable, even
-// though the whole point of the digest is to clear the unread backlog.
+func TestProcessMessages_SkipsMessagesAlreadyRead(t *testing.T) {
+	app := setupMessagesTestApp(t)
+	msg, err := app.FindRecordById("messages", "testmsgalpha01a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg.Set("read", true)
+	if err := app.SaveNoValidate(msg); err != nil {
+		t.Fatal(err)
+	}
+	sent := stubSend(t, nil)
+
+	if err := processMessages(app); err != nil {
+		t.Fatalf("processMessages returned error: %v", err)
+	}
+	if len(*sent) != 0 {
+		t.Errorf("a message an administrator already read is not news, got %d emails", len(*sent))
+	}
+}
+
+// TestProcessMessages_IncludesOldBacklogMessages guards against a recency
+// filter coming back: a message no digest has carried is sent however old.
 func TestProcessMessages_IncludesOldBacklogMessages(t *testing.T) {
 	app := setupMessagesTestApp(t)
 
@@ -169,9 +198,7 @@ func TestProcessMessages_IncludesOldBacklogMessages(t *testing.T) {
 
 	sent := stubSend(t, nil)
 
-	// The seeded testmsgalpha01a (created "now") triggers discovery for
-	// testcongalpha01; the 500-day-old message should be swept up too.
-	if err := processMessages(app, 60); err != nil {
+	if err := processMessages(app); err != nil {
 		t.Fatalf("processMessages returned error: %v", err)
 	}
 
@@ -184,8 +211,8 @@ func TestProcessMessages_IncludesOldBacklogMessages(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to reload old message: %v", err)
 	}
-	if !reloaded.GetBool("read") {
-		t.Error("expected old backlog message to be marked read")
+	if !reloaded.GetBool("notified") {
+		t.Error("expected old backlog message to be marked notified")
 	}
 }
 
@@ -211,7 +238,7 @@ func TestProcessMessages_HandlesMessageWithNoMap(t *testing.T) {
 
 	sent := stubSend(t, nil)
 
-	if err := processMessages(app, 60); err != nil {
+	if err := processMessages(app); err != nil {
 		t.Fatalf("processMessages returned error: %v", err)
 	}
 
@@ -224,7 +251,7 @@ func TestProcessMessages_HandlesMessageWithNoMap(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to reload mapless message: %v", err)
 	}
-	if !reloaded.GetBool("read") {
-		t.Error("expected mapless message to still be marked read")
+	if !reloaded.GetBool("notified") {
+		t.Error("expected mapless message to still be marked notified")
 	}
 }

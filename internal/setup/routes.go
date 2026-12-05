@@ -93,6 +93,11 @@ func RegisterRoutes(app core.App) {
 			return handlers.HandleGetMyAssignments(c, app)
 		})
 
+		// A congregation's maps by their latest message, for its administrators
+		authRoute("/messages/inbox", func(c *core.RequestEvent) error {
+			return handlers.HandleGetMessageInbox(c, app)
+		})
+
 		// Accounts an administrator may add to their congregation
 		authRoute("/user/search", func(c *core.RequestEvent) error {
 			return handlers.HandleUserSearch(c, app)

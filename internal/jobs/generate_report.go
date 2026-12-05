@@ -178,7 +178,7 @@ func sendReportEmailFromBuffer(app core.App, congregation *core.Record, filename
 		return fmt.Errorf("MAILERSEND_FROM_EMAIL is not configured")
 	}
 
-	recipients, err := fetchCongregationRecipients(app, congregation.Id, true)
+	recipients, err := fetchCongregationRecipients(app, congregation.Id)
 	if err != nil {
 		log.Println("Error fetching recipients:", err)
 		return err
