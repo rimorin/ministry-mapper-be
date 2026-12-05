@@ -308,9 +308,8 @@ func linkPeople(s Scope, names []string) ([]LinkPerson, error) {
 
 var proposePinMessage = Tool{
 	Name: "propose_pin_message",
-	Description: "Prepare an instruction pinned on a map for publishers. Pinned instructions are emailed to the " +
-		"congregation. Nothing is posted until the asker confirms on a card. Use it only when the admin asks to " +
-		"pin or post an instruction.",
+	Description: "Prepare an instruction pinned on a map for publishers, shown at the top of the map's messages. " +
+		"Nothing is posted until the asker confirms on a card. Use it only when the admin asks to pin or post an instruction.",
 	Params: object(map[string]any{
 		"map":       mapArg,
 		"territory": mapTerritoryArg,
@@ -335,10 +334,7 @@ var proposePinMessage = Tool{
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{Proposal: &Proposal{
-			Warnings: []string{"emails_everyone"},
-			Target:   &target, Value: message,
-		}}, nil
+		return Result{Proposal: &Proposal{Target: &target, Value: message}}, nil
 	},
 }
 

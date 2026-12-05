@@ -36,12 +36,11 @@ type linkMapCongregation struct {
 }
 
 type linkMapResponse struct {
-	ExpiryDate        string              `json:"expiry_date"`
-	Publisher         string              `json:"publisher"`
-	Map               linkMapDetails      `json:"map"`
-	Congregation      linkMapCongregation `json:"congregation"`
-	Addresses         []addressResponse   `json:"addresses"`
-	HasPinnedMessages bool                `json:"has_pinned_messages"`
+	ExpiryDate   string              `json:"expiry_date"`
+	Publisher    string              `json:"publisher"`
+	Map          linkMapDetails      `json:"map"`
+	Congregation linkMapCongregation `json:"congregation"`
+	Addresses    []addressResponse   `json:"addresses"`
 }
 
 func HandleGetLinkMap(c *core.RequestEvent, app core.App) error {
@@ -104,14 +103,10 @@ func HandleGetLinkMap(c *core.RequestEvent, app core.App) error {
 		v   []addressOption
 		err error
 	}
-	type pinnedResult struct {
-		v bool
-	}
 
 	optsCh := make(chan optsResult, 1)
 	addrCh := make(chan addrsResult, 1)
 	addrOptsCh := make(chan addrOptsResult, 1)
-	pinnedCh := make(chan pinnedResult, 1)
 
 	congParams := dbx.Params{"congregation": row.Congregation}
 	mapParams := dbx.Params{"map": row.Map}
@@ -151,22 +146,9 @@ func HandleGetLinkMap(c *core.RequestEvent, app core.App) error {
 		addrOptsCh <- addrOptsResult{v, err}
 	}()
 
-	go func() {
-		var check struct {
-			V int `db:"v"`
-		}
-		err := app.DB().NewQuery(`
-			SELECT 1 AS v FROM messages
-			WHERE map = {:map} AND type = 'administrator' AND pinned = 1
-			LIMIT 1
-		`).Bind(mapParams).One(&check)
-		pinnedCh <- pinnedResult{err == nil}
-	}()
-
 	optsRes := <-optsCh
 	addrRes := <-addrCh
 	addrOptsRes := <-addrOptsCh
-	pinnedRes := <-pinnedCh
 
 	if optsRes.err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to fetch options"})
@@ -243,7 +225,6 @@ func HandleGetLinkMap(c *core.RequestEvent, app core.App) error {
 			ExpiryHours: row.ExpiryHours,
 			Options:     optsRes.v,
 		},
-		Addresses:         addressResult,
-		HasPinnedMessages: pinnedRes.v,
+		Addresses: addressResult,
 	})
 }

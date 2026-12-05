@@ -59,6 +59,10 @@ func RegisterDomainHooks(app core.App) {
 		return e.Next()
 	})
 
+	app.OnRecordAfterCreateSuccess("messages").BindFunc(handlers.NudgeInbox)
+	app.OnRecordAfterUpdateSuccess("messages").BindFunc(handlers.NudgeInbox)
+	app.OnRecordAfterDeleteSuccess("messages").BindFunc(handlers.NudgeInbox)
+
 	// A new territory's first round starts when it is created.
 	app.OnRecordCreate("territories").BindFunc(func(e *core.RecordEvent) error {
 		if e.Record.GetDateTime("round_started_at").IsZero() {

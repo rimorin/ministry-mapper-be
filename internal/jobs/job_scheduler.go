@@ -94,12 +94,7 @@ func ConfigureScheduler(app core.App) {
 
 	// Every 30 min: publishers receive messages while actively working.
 	addTask("processMessages", "8,38 * * * *", "enable-message-processing", func() error {
-		return processMessages(app, 30)
-	})
-
-	// Every 30 min: publishers need territory instructions while working.
-	addTask("processInstructions", "18,48 * * * *", "enable-instruction-processing", func() error {
-		return processInstructions(app, 30)
+		return processMessages(app)
 	})
 
 	// Hourly: notes are not time-critical but should stay reasonably fresh.

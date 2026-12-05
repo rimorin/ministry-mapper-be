@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log"
 	"strings"
-	"time"
 
 	"ministry-mapper/internal/llm"
 
@@ -22,7 +21,6 @@ type messagesData struct {
 type EmailTemplateData struct {
 	emailChrome
 	Messages []messagesData
-	MapName  string
 	Summary  OverviewSummary
 }
 
@@ -85,12 +83,6 @@ func generateMessagesAISummary(messages []messagesData, congregationName string)
 	}
 }
 
-// MapData holds a map ID for batch processing. Used by processInstructions
-// (process_instructions.go), which stays map-scoped.
-type MapData struct {
-	ID string `db:"id"`
-}
-
 func processMessage(congID string, app core.App) error {
 	log.Printf("Processing messages for congregation: %s", congID)
 
@@ -104,10 +96,8 @@ func processMessage(congID string, app core.App) error {
 		return err
 	}
 
-	// No age bound here: this must sweep the entire unread backlog for the
-	// congregation, not just messages created within the discovery window,
-	// otherwise messages older than that window can never be reached again.
-	messages, err := app.FindRecordsByFilter("messages", "congregation = {:congregation} && read = false && type != 'administrator'", "created", 0, 0, dbx.Params{"congregation": congID})
+	// A message an administrator has already read in the app is not news.
+	messages, err := app.FindRecordsByFilter("messages", "congregation = {:congregation} && notified = false && read = false && type != 'administrator'", "created", 0, 0, dbx.Params{"congregation": congID})
 	if err != nil {
 		log.Println("Error finding messages by filter:", err)
 		return err
@@ -122,7 +112,7 @@ func processMessage(congID string, app core.App) error {
 		log.Printf("Warning: failed to expand map for some messages: %v", expandErrs)
 	}
 
-	recipients, err := fetchCongregationRecipients(app, congID, true)
+	recipients, err := fetchCongregationRecipients(app, congID)
 	if err != nil {
 		log.Println("Error fetching recipients:", err)
 		return err
@@ -140,7 +130,9 @@ func processMessage(congID string, app core.App) error {
 
 	location := loadCongregationLocation(congRecord)
 
-	for _, message := range messages {
+	ids := make([]any, len(messages))
+	for i, message := range messages {
+		ids[i] = message.Id
 		mapName := "(unknown map)"
 		if mapData := message.ExpandedOne("map"); mapData != nil {
 			if name, ok := mapData.Get("description").(string); ok {
@@ -166,8 +158,8 @@ func processMessage(congID string, app core.App) error {
 		Preheader: fmt.Sprintf("%s from publishers about their maps.", pluralize(count, "new message")),
 		Kicker:    congregationName,
 		Title:     fmt.Sprintf("%s from publishers", pluralize(count, "new message")),
-		Subtitle:  "Unread since the last digest",
-		Footer:    fmt.Sprintf("Sent to administrators of %s when publishers write in. Messages are marked read once this email is sent.", congregationName),
+		Subtitle:  "Not yet read in the app",
+		Footer:    fmt.Sprintf("Sent to administrators of %s when publishers write in. Reply from the map's messages or the Messages inbox in the app.", congregationName),
 	}
 	htmlBody, textBody, err := renderEmail("messages.html", emailData)
 	if err != nil {
@@ -182,26 +174,25 @@ func processMessage(congID string, app core.App) error {
 	}
 	log.Println("Email sent successfully")
 
-	for _, message := range messages {
-		message.Set("read", true)
-		if err := app.Save(message); err != nil {
-			log.Printf("Error marking message %s as read: %v\n", message.Id, err)
-		}
+	// Only the flag is written: saving the records loaded before the email
+	// would undo a read that landed while it was being sent.
+	if _, err := app.DB().Update("messages", dbx.Params{"notified": true}, dbx.In("id", ids...)).Execute(); err != nil {
+		log.Printf("Error marking messages as notified: %v\n", err)
 	}
-
 	return nil
 }
 
-// processMessages emails administrators a digest of unread non-administrator
-// messages created within the last timeIntervalMinutes, grouped per congregation.
-func processMessages(app core.App, timeIntervalMinutes int) error {
+// processMessages emails administrators, once per congregation, the unread
+// messages from publishers and conductors that no digest has carried yet. A
+// congregation whose last such message is older than retryWindow is left, so
+// an email that keeps failing is not tried forever.
+func processMessages(app core.App) error {
 	log.Println("Starting messages processing")
 
 	congregations := []CongregationData{}
 
-	timeBuffer := time.Duration(-timeIntervalMinutes) * time.Minute
-
-	err := app.DB().NewQuery("SELECT DISTINCT congregation FROM messages WHERE created > {:created} AND read = false AND type != 'administrator'").Bind(dbx.Params{"created": time.Now().UTC().Add(timeBuffer)}).All(&congregations)
+	err := app.DB().NewQuery("SELECT DISTINCT congregation FROM messages WHERE notified = false AND read = false AND type != 'administrator' AND created > {:since}").
+		Bind(dbx.Params{"since": retryCutoff()}).All(&congregations)
 
 	if err != nil {
 		log.Println("Error fetching congregations:", err)
