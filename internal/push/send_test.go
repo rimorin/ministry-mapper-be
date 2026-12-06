@@ -208,7 +208,7 @@ func TestSendDeliversAndForgetsLapsedPhones(t *testing.T) {
 		t.Fatalf("push service saw %d requests, want 2", len(seen))
 	}
 	for _, header := range seen {
-		if header.Get("Urgency") != "high" || header.Get("Topic") != "abc123def456ghi" || header.Get("TTL") == "" {
+		if header.Get("Urgency") != "high" || header.Get("Topic") != "" || header.Get("TTL") == "" {
 			t.Errorf("headers = %v", header)
 		}
 		if !strings.HasPrefix(header.Get("Authorization"), "vapid t=") || header.Get("Content-Encoding") != "aes128gcm" {

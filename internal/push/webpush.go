@@ -175,8 +175,7 @@ func post(subscription *core.Record, m Message, payload []byte, key *ecdsa.Priva
 	req.Header.Set("Content-Type", "application/octet-stream")
 	req.Header.Set("TTL", strconv.Itoa(ttl(m.Expires)))
 	req.Header.Set("Urgency", "high")
-	if m.Tag != "" {
-		req.Header.Set("Topic", m.Tag)
-	}
+	// No Topic header: Apple refuses a push that carries one (400 BadWebPushTopic).
+	// The notification's tag still replaces an earlier one on the phone.
 	return client.Do(req)
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -86,15 +87,17 @@ func Send(app core.App, userID string, m Message) {
 			log.Printf("push: send to %s failed: %v", userID, err)
 			continue
 		}
-		resp.Body.Close()
 		switch {
 		case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
 			if err := app.Delete(record); err != nil {
 				log.Printf("push: cannot remove a lapsed phone: %v", err)
 			}
 		case resp.StatusCode >= 400:
-			log.Printf("push: send to %s refused with %d", userID, resp.StatusCode)
+			// The push services give their reason in the body, e.g. Apple's {"reason":"BadJwtToken"}.
+			reason, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
+			log.Printf("push: send to %s refused with %d: %s", userID, resp.StatusCode, reason)
 		}
+		resp.Body.Close()
 	}
 }
 
