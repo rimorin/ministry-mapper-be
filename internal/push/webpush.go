@@ -18,7 +18,10 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"time"
+
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 // The web push protocol, built on the standard library: the message is
@@ -116,7 +119,9 @@ func vapid(endpoint string, key *ecdsa.PrivateKey, now time.Time) (string, error
 	claims, err := json.Marshal(map[string]any{
 		"aud": u.Scheme + "://" + u.Host,
 		"exp": now.Add(12 * time.Hour).Unix(),
-		"sub": appURL(),
+		// The app's address as the contact: Apple refuses one that is not an
+		// https: or mailto: URL.
+		"sub": strings.TrimRight(os.Getenv("PB_APP_URL"), "/"),
 	})
 	if err != nil {
 		return "", err
@@ -137,18 +142,13 @@ func vapid(endpoint string, key *ecdsa.PrivateKey, now time.Time) (string, error
 	return fmt.Sprintf("vapid t=%s.%s, k=%s", unsigned, b64.EncodeToString(signature), b64.EncodeToString(public)), nil
 }
 
-type delivery struct {
-	endpoint, p256dh, auth string
-	topic                  string
-	ttl                    int
-}
-
-func post(d delivery, payload []byte, key *ecdsa.PrivateKey) (*http.Response, error) {
-	uaPublic, err := b64.DecodeString(d.p256dh)
+func post(subscription *core.Record, m Message, payload []byte, key *ecdsa.PrivateKey) (*http.Response, error) {
+	endpoint := subscription.GetString("endpoint")
+	uaPublic, err := b64.DecodeString(subscription.GetString("p256dh"))
 	if err != nil {
 		return nil, err
 	}
-	authSecret, err := b64.DecodeString(d.auth)
+	authSecret, err := b64.DecodeString(subscription.GetString("auth"))
 	if err != nil {
 		return nil, err
 	}
@@ -162,21 +162,21 @@ func post(d delivery, payload []byte, key *ecdsa.PrivateKey) (*http.Response, er
 	if err != nil {
 		return nil, err
 	}
-	authorization, err := vapid(d.endpoint, key, time.Now())
+	authorization, err := vapid(endpoint, key, time.Now())
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequest(http.MethodPost, d.endpoint, bytes.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", authorization)
 	req.Header.Set("Content-Encoding", "aes128gcm")
 	req.Header.Set("Content-Type", "application/octet-stream")
-	req.Header.Set("TTL", strconv.Itoa(d.ttl))
+	req.Header.Set("TTL", strconv.Itoa(ttl(m.Expires)))
 	req.Header.Set("Urgency", "high")
-	if d.topic != "" {
-		req.Header.Set("Topic", d.topic)
+	if m.Tag != "" {
+		req.Header.Set("Topic", m.Tag)
 	}
 	return client.Do(req)
 }

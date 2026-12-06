@@ -9,7 +9,6 @@ import (
 	"log"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -18,7 +17,7 @@ import (
 )
 
 const (
-	Collection = "push_subscriptions"
+	subscriptions = "push_subscriptions"
 	// Keeps a stale list of phones from fanning one notice out without bound.
 	maxPerAccount = 10
 	maxTTL        = 28 * 24 * 60 * 60
@@ -49,10 +48,6 @@ type Message struct {
 	Expires time.Time
 }
 
-// appURL is the app's address, sent as the VAPID contact. Apple refuses a
-// token whose contact is not an https: or mailto: URL.
-func appURL() string { return strings.TrimRight(os.Getenv("PB_APP_URL"), "/") }
-
 func (m Message) payload() ([]byte, error) {
 	notification := map[string]any{"title": m.Title, "navigate": m.URL, "lang": "en"}
 	if m.Body != "" {
@@ -76,7 +71,7 @@ func Send(app core.App, userID string, m Message) {
 	if err != nil {
 		return
 	}
-	records, err := app.FindRecordsByFilter(Collection, "user = {:user}", "", 0, 0, dbx.Params{"user": userID})
+	records, err := app.FindRecordsByFilter(subscriptions, "user = {:user}", "", 0, 0, dbx.Params{"user": userID})
 	if err != nil || len(records) == 0 {
 		return
 	}
@@ -86,13 +81,7 @@ func Send(app core.App, userID string, m Message) {
 		return
 	}
 	for _, record := range records {
-		resp, err := post(delivery{
-			endpoint: record.GetString("endpoint"),
-			p256dh:   record.GetString("p256dh"),
-			auth:     record.GetString("auth"),
-			topic:    m.Tag,
-			ttl:      ttl(m.Expires),
-		}, payload, key)
+		resp, err := post(record, m, payload, key)
 		if err != nil {
 			log.Printf("push: send to %s failed: %v", userID, err)
 			continue
@@ -119,9 +108,9 @@ func Save(app core.App, userID, endpoint, p256dh, auth string) error {
 		return ErrInvalid
 	}
 	return app.RunInTransaction(func(txApp core.App) error {
-		record, err := txApp.FindFirstRecordByData(Collection, "endpoint", endpoint)
+		record, err := txApp.FindFirstRecordByData(subscriptions, "endpoint", endpoint)
 		if err != nil {
-			collection, err := txApp.FindCollectionByNameOrId(Collection)
+			collection, err := txApp.FindCollectionByNameOrId(subscriptions)
 			if err != nil {
 				return err
 			}
@@ -140,7 +129,7 @@ func Save(app core.App, userID, endpoint, p256dh, auth string) error {
 
 // Remove forgets a phone, if it belongs to the account.
 func Remove(app core.App, userID, endpoint string) error {
-	record, err := app.FindFirstRecordByFilter(Collection, "endpoint = {:endpoint} && user = {:user}",
+	record, err := app.FindFirstRecordByFilter(subscriptions, "endpoint = {:endpoint} && user = {:user}",
 		dbx.Params{"endpoint": endpoint, "user": userID})
 	if err != nil {
 		return nil
@@ -149,7 +138,7 @@ func Remove(app core.App, userID, endpoint string) error {
 }
 
 func trim(app core.App, userID string) error {
-	records, err := app.FindRecordsByFilter(Collection, "user = {:user}", "-updated", 0, 0, dbx.Params{"user": userID})
+	records, err := app.FindRecordsByFilter(subscriptions, "user = {:user}", "-updated", 0, 0, dbx.Params{"user": userID})
 	if err != nil {
 		return err
 	}

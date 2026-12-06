@@ -50,7 +50,7 @@ func phoneKeys(t *testing.T) (string, string) {
 
 func count(t *testing.T, app core.App, userID string) int {
 	t.Helper()
-	records, err := app.FindRecordsByFilter(Collection, "user = {:user}", "", 0, 0, map[string]any{"user": userID})
+	records, err := app.FindRecordsByFilter(subscriptions, "user = {:user}", "", 0, 0, map[string]any{"user": userID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestSaveStoresKeysWithoutPadding(t *testing.T) {
 	if err := Save(app, user, endpoint, p256dh+"=", auth+"=="); err != nil {
 		t.Fatal(err)
 	}
-	record, err := app.FindFirstRecordByData(Collection, "endpoint", endpoint)
+	record, err := app.FindFirstRecordByData(subscriptions, "endpoint", endpoint)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestSaveKeepsAPhoneMovedFromAnotherAccount(t *testing.T) {
 	if err := Save(app, user, shared, p256dh, auth); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.FindFirstRecordByFilter(Collection, "endpoint = {:e} && user = {:u}",
+	if _, err := app.FindFirstRecordByFilter(subscriptions, "endpoint = {:e} && user = {:u}",
 		map[string]any{"e": shared, "u": user}); err != nil {
 		t.Errorf("the phone just moved to the account was trimmed: %v", err)
 	}
@@ -163,7 +163,7 @@ func TestRemoveOnlyForgetsTheAccountsOwnPhone(t *testing.T) {
 // insert stores a phone at a test address, which Save would refuse.
 func insert(t *testing.T, app core.App, endpoint string) {
 	t.Helper()
-	collection, err := app.FindCollectionByNameOrId(Collection)
+	collection, err := app.FindCollectionByNameOrId(subscriptions)
 	if err != nil {
 		t.Fatal(err)
 	}
