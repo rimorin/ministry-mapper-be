@@ -18,8 +18,11 @@ func RegisterRoutes(app core.App) {
 		if allowOrigins == "" {
 			allowOrigins = "*"
 		}
+		// Without MaxAge browsers keep a preflight answer for 5 s, so a repeated
+		// call pays an extra round trip. Browsers cap it at 10 min to 24 h.
 		e.Router.Bind(apis.CORS(apis.CORSConfig{
 			AllowOrigins: strings.Split(allowOrigins, ","),
+			MaxAge:       7200,
 		}))
 
 		e.Router.BindFunc(handlers.ScopeListQuery(app))
