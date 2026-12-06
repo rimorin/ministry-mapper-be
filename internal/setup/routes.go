@@ -18,8 +18,11 @@ func RegisterRoutes(app core.App) {
 		if allowOrigins == "" {
 			allowOrigins = "*"
 		}
+		// Without MaxAge browsers keep a preflight answer for 5 s, so a repeated
+		// call pays an extra round trip. Browsers cap it at 10 min to 24 h.
 		e.Router.Bind(apis.CORS(apis.CORSConfig{
 			AllowOrigins: strings.Split(allowOrigins, ","),
+			MaxAge:       7200,
 		}))
 
 		e.Router.BindFunc(handlers.ScopeListQuery(app))
@@ -91,6 +94,11 @@ func RegisterRoutes(app core.App) {
 		// Links given to the caller's account
 		authRoute("/assignments/mine", func(c *core.RequestEvent) error {
 			return handlers.HandleGetMyAssignments(c, app)
+		})
+
+		// A congregation's maps by their latest message, for its administrators
+		authRoute("/messages/inbox", func(c *core.RequestEvent) error {
+			return handlers.HandleGetMessageInbox(c, app)
 		})
 
 		// Accounts an administrator may add to their congregation

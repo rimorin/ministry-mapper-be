@@ -218,7 +218,7 @@ func ProcessNewAddress(congID string, app core.App, since time.Time) error {
 		emailData.Maps = append(emailData.Maps, *groups[id])
 	}
 
-	recipients, err := fetchCongregationRecipients(app, congID, true)
+	recipients, err := fetchCongregationRecipients(app, congID)
 	if err != nil {
 		log.Printf("Error fetching recipients for congregation %s: %v", congID, err)
 		return err

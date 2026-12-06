@@ -24,7 +24,7 @@ Stores territories, enforces who may see and change them, and runs the scheduled
 | 🔐 **Access control** | Staff roles per congregation (administrator, conductor, read_only); publisher accounts see only the links given to them; share links open one map until they expire |
 | 📍 **Quicklink** | Picks the next map for a conductor by workload, distance and work left |
 | 📈 **Live progress** | Recalculates a map's and its territory's progress on every address change; clients get it over realtime (SSE) |
-| 📧 **Emails** | Digests of messages, instructions, notes and new addresses through MailerSend, and a notice when a link is given to an account |
+| 📧 **Emails** | Digests of messages, notes and new addresses through MailerSend, and a notice when a link is given to an account |
 | 📑 **Reports** | Monthly and on-demand Excel reports, with an optional OpenAI summary |
 | 🤖 **Assistant** | Answers staff questions about their congregation and prepares changes for them to confirm |
 | 👤 **Account lifecycle** | Warns, then disables, accounts that stay inactive or never get a role |
@@ -153,14 +153,14 @@ Each job runs only while its LaunchDarkly flag is on. Start times are staggered,
 | Job | Cron (UTC) | When (SGT) | Flag | What it does |
 |---|---|---|---|---|
 | `cleanUpAssignments` | `1,6,11,…,56 * * * *` | every 5 min | `enable-assignments-cleanup` | Removes expired share links |
-| `processMessages` | `8,38 * * * *` | every 30 min | `enable-message-processing` | Emails a digest of unread messages |
-| `processInstructions` | `18,48 * * * *` | every 30 min | `enable-instruction-processing` | Emails a digest of territory instructions |
+| `processMessages` | `8,38 * * * *` | every 30 min | `enable-message-processing` | Emails administrators the unread messages from publishers and conductors that no digest has carried yet |
 | `processNotes` | `28 * * * *` | hourly | `enable-note-processing` | Emails a digest of changed address notes |
 | `generateMonthlyReport` | `0 18 1 * *` | 02:00 on the 1st | `enable-monthly-report` | Emails the Excel report to administrators |
 | `processUnprovisionedUsers` | `0 18 * * *` | 02:00 daily | `enable-unprovisioned-user-processing` | Warns, then disables, accounts with no role |
 | `processInactiveUsers` | `30 18 * * *` | 02:30 daily | `enable-inactive-user-processing` | Warns, then disables, inactive accounts |
 | `processNewAddresses` | `0 19 * * *` | 03:00 daily | `enable-new-addresses-notification` | Emails the addresses added in the app in the last 24 hours |
 | `cleanUpAssistantQuestions` | `30 19 * * *` | 03:30 daily | `enable-assistant-cleanup` | Deletes assistant questions past their retention period |
+| `pingRealtimeClients` | `* * * * *` | Every minute | `enable-realtime-ping` | Sends each open realtime connection a ping, so Cloudflare's 125 s limit doesn't drop it |
 
 > [!NOTE]
 > Map progress is not a job. An `OnRecordAfterUpdateSuccess` hook on `addresses` recalculates the map and its territory in the background whenever `status` or `not_home_tries` changes. A map or territory reset sets `bulk_reset:<mapID>` in the app store to skip the per-address hook, then recalculates once at the end.
@@ -193,6 +193,7 @@ Standard CRUD, sign-in and realtime use the [PocketBase JS SDK](https://github.c
 | `/maps/sequence` | Administrator | Reorders maps in a territory |
 | `/options/update` | Administrator | Creates, updates and deletes household options |
 | `/user/search` | Administrator | Finds accounts to add to the congregation |
+| `/messages/inbox` | Administrator | Maps with unread messages from publishers and conductors |
 | `/report/generate` | Administrator | Builds and emails a report now |
 
 "Staff" means administrator, conductor or read_only in the congregation the record belongs to.

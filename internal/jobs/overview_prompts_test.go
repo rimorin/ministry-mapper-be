@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The three overview prompts share the report's writing rules and never hand the
+// The overview prompts share the report's writing rules and never hand the
 // model the name of the person who wrote a note or message.
 func TestOverviewPrompts_PlainLanguageAndNoNames(t *testing.T) {
 	notes := []notesData{{Publisher: "Sis Tan", Message: "Large dog in the yard.", Date: "02 Aug 2026", Address: "Blk 412 #05-12"}}
@@ -16,8 +16,6 @@ func TestOverviewPrompts_PlainLanguageAndNoNames(t *testing.T) {
 	cases["notes"] = struct{ system, user string }{sys, user}
 	sys, user = BuildMessagesPrompt(messages, "Alpha")
 	cases["messages"] = struct{ system, user string }{sys, user}
-	sys, user = BuildInstructionsPrompt(messages, "T01 - Blk 412")
-	cases["instructions"] = struct{ system, user string }{sys, user}
 
 	for name, c := range cases {
 		if !strings.Contains(c.system, "Sentences of 15 words or fewer") || !strings.Contains(c.system, "Never invent") {
@@ -42,9 +40,6 @@ func TestGenerateOverviews_SkipSmallLists(t *testing.T) {
 	two := []messagesData{{Message: "a"}, {Message: "b"}}
 	if s := generateMessagesAISummary(two, "Alpha"); s.Available {
 		t.Error("two messages must not be summarised")
-	}
-	if s := generateInstructionsAISummary(two, "Blk 412"); s.Available {
-		t.Error("two instructions must not be summarised")
 	}
 	if s := generateNotesAISummary([]notesData{{Message: "a"}}, "Alpha"); s.Available {
 		t.Error("one note must not be summarised")

@@ -425,7 +425,7 @@ func init() {
 		}{
 			{"testmsgalpha01a", "testmapalpha01a", seedAlphaCongID, "Seed test message", "publisher", "Test Publisher", false},
 			{"testmsgalphapin1", "testmapalpha01a", seedAlphaCongID, "Pinned admin notice", "administrator", "admin@alpha.test", true},
-			// testmapalphempt1 has an unpinned admin message — has_pinned_messages must still be false
+			// testmapalphempt1 has an unpinned admin message
 			{"testmsgalphunp1", "testmapalphempt1", seedAlphaCongID, "Unpinned admin notice", "administrator", "admin@alpha.test", false},
 		} {
 			rec := core.NewRecord(msgCol)

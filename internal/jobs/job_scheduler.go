@@ -94,12 +94,7 @@ func ConfigureScheduler(app core.App) {
 
 	// Every 30 min: publishers receive messages while actively working.
 	addTask("processMessages", "8,38 * * * *", "enable-message-processing", func() error {
-		return processMessages(app, 30)
-	})
-
-	// Every 30 min: publishers need territory instructions while working.
-	addTask("processInstructions", "18,48 * * * *", "enable-instruction-processing", func() error {
-		return processInstructions(app, 30)
+		return processMessages(app)
 	})
 
 	// Hourly: notes are not time-critical but should stay reasonably fresh.
@@ -138,6 +133,13 @@ func ConfigureScheduler(app core.App) {
 	// Deletes assistant questions past their retention period.
 	addTask("cleanUpAssistantQuestions", "30 19 * * *", "enable-assistant-cleanup", func() error {
 		return cleanUpAssistantQuestions(app, time.Now())
+	})
+
+	// Every minute, the shortest cron step, so it shares a minute with every
+	// other job; it only writes a few bytes to each open connection.
+	addTask("pingRealtimeClients", "* * * * *", "enable-realtime-ping", func() error {
+		pingRealtimeClients(app)
+		return nil
 	})
 
 	scheduler.Start()

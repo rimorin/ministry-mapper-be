@@ -21,10 +21,16 @@ func nudgeMyMaps(app core.App, users ...string) {
 	if len(users) == 0 {
 		return
 	}
-	message := subscriptions.Message{Name: myMapsTopic, Data: []byte("{}")}
+	nudge(app, myMapsTopic, func(userId string) bool { return slices.Contains(users, userId) })
+}
+
+// nudge sends an empty message on topic to the open sessions that follow it
+// and whose account passes want, telling them to load again.
+func nudge(app core.App, topic string, want func(userId string) bool) {
+	message := subscriptions.Message{Name: topic, Data: []byte("{}")}
 	for _, client := range app.SubscriptionsBroker().Clients() {
 		auth, _ := client.Get(apis.RealtimeClientAuthKey).(*core.Record)
-		if auth == nil || !slices.Contains(users, auth.Id) || !client.HasSubscription(myMapsTopic) {
+		if auth == nil || !client.HasSubscription(topic) || !want(auth.Id) {
 			continue
 		}
 		// Send waits for the session to read it; the request should not.

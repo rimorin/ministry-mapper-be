@@ -164,8 +164,8 @@ func uniqueStrings(ss []string) []string {
 
 // settleMessage makes a new message say what its poster is, not what the
 // request claims. A message's type, its pin and its congregation decide who
-// reads it as an instruction and who is emailed it, so they follow from who
-// posted it: a share link posts as a publisher on its own map, staff post
+// reads it as an instruction and which digest carries it, so they follow from
+// who posted it: a share link posts as a publisher on its own map, staff post
 // under their role in the map's congregation, and only an administrator pins.
 func settleMessage(e *core.RecordRequestEvent, app core.App) error {
 	if e.HasSuperuserAuth() {
@@ -207,6 +207,29 @@ func settleMessage(e *core.RecordRequestEvent, app core.App) error {
 	e.Record.Set("type", "conductor")
 	e.Record.Set("pinned", false)
 	e.Record.Set("read", false)
+	return e.Next()
+}
+
+// settleMessageUpdate lets an administrator only read and pin a message;
+// everything else, a field added later included, stays as posted. Only an
+// administrator's own message is an instruction.
+func settleMessageUpdate(e *core.RecordRequestEvent) error {
+	original := e.Record.Original()
+	if e.HasSuperuserAuth() || original == nil {
+		return e.Next()
+	}
+	for _, field := range e.Record.Collection().Fields.FieldNames() {
+		switch field {
+		case "read", "pinned", "created", "updated":
+			continue
+		}
+		if e.Record.GetString(field) != original.GetString(field) {
+			return apis.NewBadRequestError("Only whether a message is read or pinned can change", nil)
+		}
+	}
+	if e.Record.GetBool("pinned") && !original.GetBool("pinned") && e.Record.GetString("type") != "administrator" {
+		return apis.NewBadRequestError("Only an administrator's message can be pinned", nil)
+	}
 	return e.Next()
 }
 
@@ -928,12 +951,7 @@ func RegisterAuthHooks(app core.App) {
 	})
 	// The check above looks at the congregation the record had, as for roles.
 	app.OnRecordUpdateRequest("messages").BindFunc(func(e *core.RecordRequestEvent) error {
-		if original := e.Record.Original(); !e.HasSuperuserAuth() && original != nil &&
-			(e.Record.GetString("congregation") != original.GetString("congregation") ||
-				e.Record.GetString("map") != original.GetString("map")) {
-			return apis.NewBadRequestError("A message cannot be moved to another map or congregation", nil)
-		}
-		return e.Next()
+		return settleMessageUpdate(e)
 	})
 	app.OnRecordDeleteRequest("messages").BindFunc(func(e *core.RecordRequestEvent) error {
 		return adminOnly(e, app, getCongId(e, true))
