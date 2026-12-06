@@ -160,6 +160,7 @@ Each job runs only while its LaunchDarkly flag is on. Start times are staggered,
 | `processInactiveUsers` | `30 18 * * *` | 02:30 daily | `enable-inactive-user-processing` | Warns, then disables, inactive accounts |
 | `processNewAddresses` | `0 19 * * *` | 03:00 daily | `enable-new-addresses-notification` | Emails the addresses added in the app in the last 24 hours |
 | `cleanUpAssistantQuestions` | `30 19 * * *` | 03:30 daily | `enable-assistant-cleanup` | Deletes assistant questions past their retention period |
+| `pingRealtimeClients` | `* * * * *` | Every minute | `enable-realtime-ping` | Sends each open realtime connection a ping, so Cloudflare's 125 s limit doesn't drop it |
 
 > [!NOTE]
 > Map progress is not a job. An `OnRecordAfterUpdateSuccess` hook on `addresses` recalculates the map and its territory in the background whenever `status` or `not_home_tries` changes. A map or territory reset sets `bulk_reset:<mapID>` in the app store to skip the per-address hook, then recalculates once at the end.

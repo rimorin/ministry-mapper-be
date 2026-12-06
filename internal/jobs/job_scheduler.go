@@ -135,5 +135,12 @@ func ConfigureScheduler(app core.App) {
 		return cleanUpAssistantQuestions(app, time.Now())
 	})
 
+	// Every minute, the shortest cron step, so it shares a minute with every
+	// other job; it only writes a few bytes to each open connection.
+	addTask("pingRealtimeClients", "* * * * *", "enable-realtime-ping", func() error {
+		pingRealtimeClients(app)
+		return nil
+	})
+
 	scheduler.Start()
 }
