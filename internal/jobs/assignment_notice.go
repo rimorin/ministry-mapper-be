@@ -134,20 +134,28 @@ func assigneeNotices(app core.App, assignment *core.Record, only []string) ([]as
 			continue
 		}
 		if pushEnabled {
-			body := mapName
+			body := "Yours until " + expires
 			var partners []string
 			for _, other := range assignment.GetStringSlice("assignees") {
 				if partner := users[other]; partner != nil && other != id && partner.GetString("name") != "" {
 					partners = append(partners, partner.GetString("name"))
 				}
 			}
-			if len(partners) > 0 {
-				body += " · with " + strings.Join(partners, ", ")
+			if n := len(partners); n > 0 {
+				names := partners[n-1]
+				if n > 1 {
+					names = strings.Join(partners[:n-1], ", ") + " and " + names
+				}
+				body += " · with " + names
+			}
+			title := mapName
+			if title == "" {
+				title = "You were given a map"
 			}
 			pushes = append(pushes, assigneePush{
 				user: id,
 				message: push.Message{
-					Title:   appenv.MarkSubject("You were given a map"),
+					Title:   appenv.MarkSubject(title),
 					Body:    body,
 					URL:     mapURL,
 					Tag:     assignment.Id,

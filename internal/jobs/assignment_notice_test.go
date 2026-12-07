@@ -154,11 +154,11 @@ func TestAssigneePushes_NameThePartnersAndSkipTheCreator(t *testing.T) {
 	if first.user != "testuseralpha04" {
 		t.Errorf("first notice is for %q, want the publisher", first.user)
 	}
-	if first.message.Title != "[STAGING] You were given a map" {
-		t.Errorf("title = %q", first.message.Title)
+	if first.message.Title != "[STAGING] Blk 100A" {
+		t.Errorf("title = %q, want the map", first.message.Title)
 	}
-	if !strings.Contains(first.message.Body, "with Alpha Conductor, Alpha ReadOnly") {
-		t.Errorf("body = %q, want the partners named", first.message.Body)
+	if !strings.HasPrefix(first.message.Body, "Yours until ") || !strings.HasSuffix(first.message.Body, " · with Alpha Conductor and Alpha ReadOnly") {
+		t.Errorf("body = %q, want the end time and the partners", first.message.Body)
 	}
 	if first.message.URL != "https://app.example/map/"+link.Id || first.message.Tag != link.Id {
 		t.Errorf("url = %q, tag = %q", first.message.URL, first.message.Tag)
