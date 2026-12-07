@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -93,6 +94,11 @@ func Send(app core.App, userID string, m Message) {
 	for _, record := range records {
 		resp, err := deliver(record, m, payload, key)
 		if err != nil {
+			// Without its address: it identifies one phone.
+			var urlErr *url.Error
+			if errors.As(err, &urlErr) {
+				err = urlErr.Err
+			}
 			log.Printf("push: send to %s failed: %v", userID, err)
 			report(record, err.Error())
 			continue
@@ -113,14 +119,13 @@ func Send(app core.App, userID string, m Message) {
 }
 
 // deliver posts once more when the push service is busy or down (a 429, a 5xx
-// or no answer), after the wait its Retry-After asks for. No answer comes back
-// without the address, which points at one phone.
+// or no answer on the network), after the wait its Retry-After asks for.
 func deliver(record *core.Record, m Message, payload []byte, key *ecdsa.PrivateKey) (*http.Response, error) {
 	resp, err := post(record, m, payload, key)
 	wait := retryWait
-	var unreachable *url.Error
+	var urlErr *url.Error
 	switch {
-	case errors.As(err, &unreachable):
+	case errors.As(err, &urlErr) && errors.As(urlErr.Err, new(net.Error)):
 	case err != nil:
 		return nil, err
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
@@ -132,11 +137,7 @@ func deliver(record *core.Record, m Message, payload []byte, key *ecdsa.PrivateK
 		return resp, nil
 	}
 	time.Sleep(wait)
-	resp, err = post(record, m, payload, key)
-	if errors.As(err, &unreachable) {
-		return nil, unreachable.Err
-	}
-	return resp, err
+	return post(record, m, payload, key)
 }
 
 // report raises a push that never arrived in Sentry, so a platform rule change

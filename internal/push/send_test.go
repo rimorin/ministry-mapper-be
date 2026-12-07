@@ -3,11 +3,16 @@
 package push
 
 import (
+	"bytes"
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
+	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -247,6 +252,61 @@ func TestSendRetriesOnlyWhenTheServiceIsBusy(t *testing.T) {
 		}
 		if got := count(t, app, user); got != 1 {
 			t.Errorf("a %d left %d phones, want 1", status, got)
+		}
+	}
+}
+
+type failingTransport struct {
+	calls *int
+	err   error
+}
+
+func (f failingTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	*f.calls++
+	return nil, f.err
+}
+
+func TestSendRetriesOnlyANetworkFailure(t *testing.T) {
+	original, originalWait := client, retryWait
+	t.Cleanup(func() { client, retryWait = original, originalWait })
+	retryWait = time.Millisecond
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	const endpoint = "https://web.push.apple.com/secret-phone"
+
+	for name, c := range map[string]struct {
+		err     error
+		badKeys bool
+		want    int
+	}{
+		"no answer":       {err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}, want: 2},
+		"bad certificate": {err: errors.New("x509: certificate signed by unknown authority"), want: 1},
+		"broken phone":    {badKeys: true, want: 0},
+	} {
+		app := setup(t)
+		calls := 0
+		client = &http.Client{Transport: failingTransport{&calls, c.err}}
+		insert(t, app, endpoint)
+		if c.badKeys {
+			record, err := app.FindFirstRecordByData(subscriptions, "endpoint", endpoint)
+			if err != nil {
+				t.Fatal(err)
+			}
+			record.Set("p256dh", "not-a-key")
+			if err := app.Save(record); err != nil {
+				t.Fatal(err)
+			}
+		}
+		logs.Reset()
+
+		Send(app, user, Message{Title: "x", URL: "https://app.example.test/map/x"})
+
+		if calls != c.want {
+			t.Errorf("%s: %d requests, want %d", name, calls, c.want)
+		}
+		if strings.Contains(logs.String(), "secret-phone") {
+			t.Errorf("%s: the log names the phone: %s", name, logs.String())
 		}
 	}
 }
