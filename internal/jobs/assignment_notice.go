@@ -43,13 +43,11 @@ func NotifyAssignees(app core.App, assignment *core.Record, only []string) {
 	if len(emails) == 0 && len(pushes) == 0 {
 		return
 	}
-	// Pushes first: they are the quick channel, and an email can wait on its provider.
-	routine.FireAndForget(func() {
-		for _, notice := range pushes {
-			push.Send(app, notice.user, notice.message)
-		}
-		sendAssigneeEmails(emails, assignment.Id)
-	})
+	// Each on its own, so a push service's retry wait holds up no one else.
+	for _, notice := range pushes {
+		routine.FireAndForget(func() { push.Send(app, notice.user, notice.message) })
+	}
+	routine.FireAndForget(func() { sendAssigneeEmails(emails, assignment.Id) })
 }
 
 type assigneePush struct {

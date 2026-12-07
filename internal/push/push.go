@@ -93,10 +93,6 @@ func Send(app core.App, userID string, m Message) {
 		resp, err := deliver(record, m, payload, key)
 		if err != nil {
 			log.Printf("push: send to %s failed: %v", userID, err)
-			var urlErr *url.Error
-			if errors.As(err, &urlErr) {
-				err = urlErr.Err
-			}
 			report(record, err.Error())
 			continue
 		}
@@ -116,26 +112,35 @@ func Send(app core.App, userID string, m Message) {
 }
 
 // deliver posts once more when the push service is busy or down (a 429, a 5xx
-// or no answer), after the wait its Retry-After asks for.
+// or no answer), after the wait its Retry-After asks for. No answer comes back
+// without the address, which points at one phone.
 func deliver(record *core.Record, m Message, payload []byte, key *ecdsa.PrivateKey) (*http.Response, error) {
 	resp, err := post(record, m, payload, key)
-	if err == nil && resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode < 500 {
-		return resp, nil
-	}
 	wait := retryWait
-	if err == nil {
+	var unreachable *url.Error
+	switch {
+	case errors.As(err, &unreachable):
+	case err != nil:
+		return nil, err
+	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
 		if seconds, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && seconds > 0 {
 			wait = min(time.Duration(seconds)*time.Second, maxRetryWait)
 		}
 		resp.Body.Close()
+	default:
+		return resp, nil
 	}
 	time.Sleep(wait)
-	return post(record, m, payload, key)
+	resp, err = post(record, m, payload, key)
+	if errors.As(err, &unreachable) {
+		return nil, unreachable.Err
+	}
+	return resp, err
 }
 
 // report raises a push that never arrived in Sentry, so a platform rule change
 // (Apple's refusal of the Topic header) is not left in the logs. It names only
-// the push service: the full address points at one phone.
+// the push service.
 func report(record *core.Record, problem string) {
 	u, _ := url.Parse(record.GetString("endpoint"))
 	sentry.CaptureException(fmt.Errorf("push: %s did not take a notification: %s", u.Hostname(), problem))
