@@ -142,7 +142,6 @@ func TestAssigneePushes_NameThePartnersAndSkipTheCreator(t *testing.T) {
 	}
 	t.Setenv("VAPID_PRIVATE_KEY", private)
 	t.Setenv("PB_APP_URL", "https://app.example/")
-	t.Setenv("APP_ENV", "staging")
 
 	link := newAssignment(t, app, "normal", "testuseralpha04", "testuseralpha02", "testuseralpha03")
 	_, pushes := assigneeNotices(app, link, nil)
@@ -154,7 +153,7 @@ func TestAssigneePushes_NameThePartnersAndSkipTheCreator(t *testing.T) {
 	if first.user != "testuseralpha04" {
 		t.Errorf("first notice is for %q, want the publisher", first.user)
 	}
-	if first.message.Title != "[STAGING] Blk 100A" {
+	if first.message.Title != "Blk 100A" {
 		t.Errorf("title = %q, want the map", first.message.Title)
 	}
 	if !strings.HasPrefix(first.message.Body, "Yours until ") || !strings.HasSuffix(first.message.Body, " · with Alpha Conductor and Alpha ReadOnly") {

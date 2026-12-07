@@ -8,6 +8,7 @@ import (
 )
 
 func TestPayloadIsDeclarative(t *testing.T) {
+	t.Setenv("APP_ENV", "staging")
 	raw, err := Message{
 		Title: "You were given a map",
 		Body:  "Blk 301",
@@ -28,7 +29,7 @@ func TestPayloadIsDeclarative(t *testing.T) {
 		t.Errorf("web_push = %d, want 8030", got.WebPush)
 	}
 	want := map[string]string{
-		"title":    "You were given a map",
+		"title":    "[STAGING] You were given a map",
 		"body":     "Blk 301",
 		"navigate": "https://app.example.test/map/abc",
 		"tag":      "abc",

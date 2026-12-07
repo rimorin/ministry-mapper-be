@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"ministry-mapper/internal/appenv"
 	"ministry-mapper/internal/push"
 
 	"ganigeorgiev.com/pocketbase/dbx"
@@ -40,14 +39,13 @@ type assignmentGivenTmplData struct {
 // the link.
 func NotifyAssignees(app core.App, assignment *core.Record, only []string) {
 	emails, pushes := assigneeNotices(app, assignment, only)
-	if len(emails) == 0 && len(pushes) == 0 {
-		return
-	}
 	// Each on its own, so a push service's retry wait holds up no one else.
 	for _, notice := range pushes {
 		routine.FireAndForget(func() { push.Send(app, notice.user, notice.message) })
 	}
-	routine.FireAndForget(func() { sendAssigneeEmails(emails, assignment.Id) })
+	if len(emails) > 0 {
+		routine.FireAndForget(func() { sendAssigneeEmails(emails, assignment.Id) })
+	}
 }
 
 type assigneePush struct {
@@ -123,6 +121,10 @@ func assigneeNotices(app core.App, assignment *core.Record, only []string) ([]as
 	// The link id is the token, as in a link a conductor shares by hand.
 	mapURL := strings.TrimRight(os.Getenv("PB_APP_URL"), "/") + "/map/" + assignment.Id
 	pushEnabled := push.Enabled()
+	title := mapName
+	if title == "" {
+		title = "You were given a map"
+	}
 
 	var emails []assigneeEmail
 	var pushes []assigneePush
@@ -146,14 +148,10 @@ func assigneeNotices(app core.App, assignment *core.Record, only []string) ([]as
 				}
 				body += " · with " + names
 			}
-			title := mapName
-			if title == "" {
-				title = "You were given a map"
-			}
 			pushes = append(pushes, assigneePush{
 				user: id,
 				message: push.Message{
-					Title:   appenv.MarkSubject(title),
+					Title:   title,
 					Body:    body,
 					URL:     mapURL,
 					Tag:     assignment.Id,

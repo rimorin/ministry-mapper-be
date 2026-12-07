@@ -4,7 +4,6 @@ package push
 
 import (
 	"crypto/ecdsa"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"ministry-mapper/internal/appenv"
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -58,7 +59,7 @@ type Message struct {
 }
 
 func (m Message) payload() ([]byte, error) {
-	notification := map[string]any{"title": m.Title, "navigate": m.URL, "lang": "en"}
+	notification := map[string]any{"title": appenv.MarkSubject(m.Title), "navigate": m.URL, "lang": "en"}
 	if m.Body != "" {
 		notification["body"] = m.Body
 	}
@@ -216,6 +217,6 @@ func validEndpoint(endpoint string) bool {
 }
 
 func validKey(key string, size int) bool {
-	decoded, err := base64.RawURLEncoding.DecodeString(key)
+	decoded, err := b64.DecodeString(key)
 	return err == nil && len(decoded) == size
 }
