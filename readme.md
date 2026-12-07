@@ -126,6 +126,7 @@ When `LITESTREAM_REPLICA_URL` is set and `pb_data/data.db` is missing, the conta
 | `MAILERSEND_API_KEY`, `MAILERSEND_FROM_EMAIL` | Sends digests, reports and notices | |
 | `LAUNCHDARKLY_SDK_KEY`, `LAUNCHDARKLY_CONTEXT_KEY` | Feature flags | |
 | `SENTRY_DSN` | Error tracking | |
+| `VAPID_PRIVATE_KEY` | Signing key for push notifications; generate with `./ministry-mapper vapid-keys`. Without it the app offers no notifications | |
 | `OPENAI_API_KEY` | Report summaries and the assistant | |
 | `ASSISTANT_ENABLED` | Turns the assistant on when LaunchDarkly is not set up; with LaunchDarkly, the `enable-admin-assistant` flag decides per congregation | `false` |
 | `LITESTREAM_REPLICA_URL` | Docker only: the backup to restore from, e.g. `s3://bucket/path?endpoint=https://<account>.r2.cloudflarestorage.com&region=auto` | |
@@ -178,6 +179,7 @@ Standard CRUD, sign-in and realtime use the [PocketBase JS SDK](https://github.c
 | `/address/update` | Account or share link | Updates an address's status or notes |
 | `/address/add` | Account or share link | Adds an address to a map |
 | `/assignments/mine` | Any account | The caller's open links, congregations and groups |
+| `/push/key`, `/push/subscribe`, `/push/unsubscribe` | Any account | The push signing key; turns notifications on or off for this device |
 | `/territory/link` | Staff | Quicklink: makes a share link to the best next map ([details](#quicklink)) |
 | `/assistant/ask` | Staff, when the assistant is on | Answers a question or prepares a change |
 | `/assistant/history`, `/assistant/feedback` | Staff, for their own questions | Past conversations; rating an answer |

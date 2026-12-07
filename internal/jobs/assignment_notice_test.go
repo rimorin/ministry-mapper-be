@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"ministry-mapper/internal/push"
+
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
@@ -51,7 +53,8 @@ func TestNotifyAssignees_EmailsEachAssigneeButNotTheCreator(t *testing.T) {
 	optIn(t, app, "testuseralpha02", "testuseralpha03", "testuseralpha04")
 
 	link := newAssignment(t, app, "personal", "testuseralpha04", "testuseralpha02", "testuseralpha03")
-	sendAssigneeEmails(assigneeEmails(app, link, nil), link.Id)
+	emails, _ := assigneeNotices(app, link, nil)
+	sendAssigneeEmails(emails, link.Id)
 
 	if len(*sent) != 2 {
 		t.Fatalf("sent %d emails, want 2", len(*sent))
@@ -80,7 +83,8 @@ func TestNotifyAssignees_SkipsLinksWithoutAssigneesAndDisabledAccounts(t *testin
 	sent := stubSend(t, nil)
 	optIn(t, app, "testuseralpha04")
 
-	sendAssigneeEmails(assigneeEmails(app, newAssignment(t, app, "normal"), nil), "")
+	emails, _ := assigneeNotices(app, newAssignment(t, app, "normal"), nil)
+	sendAssigneeEmails(emails, "")
 
 	publisher, err := app.FindRecordById("users", "testuseralpha04")
 	if err != nil {
@@ -90,7 +94,8 @@ func TestNotifyAssignees_SkipsLinksWithoutAssigneesAndDisabledAccounts(t *testin
 	if err := app.SaveNoValidate(publisher); err != nil {
 		t.Fatal(err)
 	}
-	sendAssigneeEmails(assigneeEmails(app, newAssignment(t, app, "normal", "testuseralpha04"), nil), "")
+	emails, _ = assigneeNotices(app, newAssignment(t, app, "normal", "testuseralpha04"), nil)
+	sendAssigneeEmails(emails, "")
 
 	if len(*sent) != 0 {
 		t.Fatalf("sent %d emails, want none", len(*sent))
@@ -102,13 +107,15 @@ func TestNotifyAssignees_RespectsTheOptInAndTheOnlyList(t *testing.T) {
 	sent := stubSend(t, nil)
 
 	link := newAssignment(t, app, "normal", "testuseralpha04", "testuseralpha03")
-	sendAssigneeEmails(assigneeEmails(app, link, nil), link.Id)
+	emails, _ := assigneeNotices(app, link, nil)
+	sendAssigneeEmails(emails, link.Id)
 	if len(*sent) != 0 {
 		t.Fatalf("accounts that never turned the emails on were emailed: %+v", *sent)
 	}
 
 	optIn(t, app, "testuseralpha03", "testuseralpha04")
-	sendAssigneeEmails(assigneeEmails(app, link, []string{"testuseralpha03"}), link.Id)
+	emails, _ = assigneeNotices(app, link, []string{"testuseralpha03"})
+	sendAssigneeEmails(emails, link.Id)
 	if len(*sent) != 1 || (*sent)[0].Recipients[0].Email != "readonly@alpha.test" {
 		t.Fatalf("only the added account should be emailed, got %+v", *sent)
 	}
@@ -124,5 +131,45 @@ func TestEnglishName(t *testing.T) {
 		if got := englishName(stored); got != want {
 			t.Errorf("englishName(%q) = %q, want %q", stored, got, want)
 		}
+	}
+}
+
+func TestAssigneePushes_NameThePartnersAndSkipTheCreator(t *testing.T) {
+	app := setupMessagesTestApp(t)
+	private, err := push.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VAPID_PRIVATE_KEY", private)
+	t.Setenv("PB_APP_URL", "https://app.example/")
+
+	link := newAssignment(t, app, "normal", "testuseralpha04", "testuseralpha02", "testuseralpha03")
+	_, pushes := assigneeNotices(app, link, nil)
+
+	if len(pushes) != 2 {
+		t.Fatalf("built %d notices, want 2", len(pushes))
+	}
+	first := pushes[0]
+	if first.user != "testuseralpha04" {
+		t.Errorf("first notice is for %q, want the publisher", first.user)
+	}
+	if first.message.Title != "Blk 100A" {
+		t.Errorf("title = %q, want the map", first.message.Title)
+	}
+	if !strings.HasPrefix(first.message.Body, "Yours until ") || !strings.HasSuffix(first.message.Body, " · with Alpha Conductor and Alpha ReadOnly") {
+		t.Errorf("body = %q, want the end time and the partners", first.message.Body)
+	}
+	if first.message.URL != "https://app.example/map/"+link.Id || first.message.Tag != link.Id {
+		t.Errorf("url = %q, tag = %q", first.message.URL, first.message.Tag)
+	}
+}
+
+func TestAssigneePushes_NoneWhenNotSetUp(t *testing.T) {
+	app := setupMessagesTestApp(t)
+	t.Setenv("VAPID_PRIVATE_KEY", "")
+
+	link := newAssignment(t, app, "normal", "testuseralpha04")
+	if _, pushes := assigneeNotices(app, link, nil); pushes != nil {
+		t.Errorf("built %d notices without keys", len(pushes))
 	}
 }
