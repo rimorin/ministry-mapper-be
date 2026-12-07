@@ -220,6 +220,37 @@ func TestSendDeliversAndForgetsLapsedPhones(t *testing.T) {
 	}
 }
 
+func TestSendRetriesOnlyWhenTheServiceIsBusy(t *testing.T) {
+	original, originalWait := client, retryWait
+	t.Cleanup(func() { client, retryWait = original, originalWait })
+	retryWait = time.Millisecond
+
+	for status, want := range map[int]int{
+		http.StatusServiceUnavailable: 2,
+		http.StatusTooManyRequests:    2,
+		http.StatusBadRequest:         1,
+	} {
+		app := setup(t)
+		requests := 0
+		service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests++
+			w.WriteHeader(status)
+		}))
+		t.Cleanup(service.Close)
+		client = service.Client()
+		insert(t, app, service.URL+"/live")
+
+		Send(app, user, Message{Title: "x", URL: "https://app.example.test/map/x"})
+
+		if requests != want {
+			t.Errorf("a %d got %d requests, want %d", status, requests, want)
+		}
+		if got := count(t, app, user); got != 1 {
+			t.Errorf("a %d left %d phones, want 1", status, got)
+		}
+	}
+}
+
 func TestSendDoesNothingWhenNotSetUp(t *testing.T) {
 	app := setup(t)
 	t.Setenv("VAPID_PRIVATE_KEY", "")

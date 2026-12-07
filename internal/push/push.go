@@ -3,18 +3,22 @@
 package push
 
 import (
+	"crypto/ecdsa"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"github.com/getsentry/sentry-go"
 )
 
 const (
@@ -22,6 +26,7 @@ const (
 	// Keeps a stale list of phones from fanning one notice out without bound.
 	maxPerAccount = 10
 	maxTTL        = 28 * 24 * 60 * 60
+	maxRetryWait  = 30 * time.Second
 )
 
 // The push services of the browsers in use. A subscription is an address the
@@ -36,7 +41,10 @@ var services = []string{
 
 var ErrInvalid = errors.New("invalid push subscription")
 
-var client = &http.Client{Timeout: 15 * time.Second}
+var (
+	client    = &http.Client{Timeout: 15 * time.Second}
+	retryWait = 5 * time.Second
+)
 
 // Message is a notification in the declarative format: Safari and Firefox show
 // it themselves, and Chrome hands it to the service worker.
@@ -82,9 +90,14 @@ func Send(app core.App, userID string, m Message) {
 		return
 	}
 	for _, record := range records {
-		resp, err := post(record, m, payload, key)
+		resp, err := deliver(record, m, payload, key)
 		if err != nil {
 			log.Printf("push: send to %s failed: %v", userID, err)
+			var urlErr *url.Error
+			if errors.As(err, &urlErr) {
+				err = urlErr.Err
+			}
+			report(record, err.Error())
 			continue
 		}
 		switch {
@@ -96,9 +109,36 @@ func Send(app core.App, userID string, m Message) {
 			// The push services give their reason in the body, e.g. Apple's {"reason":"BadJwtToken"}.
 			reason, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
 			log.Printf("push: send to %s refused with %d: %s", userID, resp.StatusCode, reason)
+			report(record, fmt.Sprintf("%d %s", resp.StatusCode, reason))
 		}
 		resp.Body.Close()
 	}
+}
+
+// deliver posts once more when the push service is busy or down (a 429, a 5xx
+// or no answer), after the wait its Retry-After asks for.
+func deliver(record *core.Record, m Message, payload []byte, key *ecdsa.PrivateKey) (*http.Response, error) {
+	resp, err := post(record, m, payload, key)
+	if err == nil && resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode < 500 {
+		return resp, nil
+	}
+	wait := retryWait
+	if err == nil {
+		if seconds, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && seconds > 0 {
+			wait = min(time.Duration(seconds)*time.Second, maxRetryWait)
+		}
+		resp.Body.Close()
+	}
+	time.Sleep(wait)
+	return post(record, m, payload, key)
+}
+
+// report raises a push that never arrived in Sentry, so a platform rule change
+// (Apple's refusal of the Topic header) is not left in the logs. It names only
+// the push service: the full address points at one phone.
+func report(record *core.Record, problem string) {
+	u, _ := url.Parse(record.GetString("endpoint"))
+	sentry.CaptureException(fmt.Errorf("push: %s did not take a notification: %s", u.Hostname(), problem))
 }
 
 // Save records a phone for the account. A phone already known moves to it,
