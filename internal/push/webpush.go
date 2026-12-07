@@ -142,7 +142,7 @@ func vapid(endpoint string, key *ecdsa.PrivateKey, now time.Time) (string, error
 	return fmt.Sprintf("vapid t=%s.%s, k=%s", unsigned, b64.EncodeToString(signature), b64.EncodeToString(public)), nil
 }
 
-func post(subscription *core.Record, m Message, payload []byte, key *ecdsa.PrivateKey) (*http.Response, error) {
+func post(subscription *core.Record, payload []byte, expires time.Time, key *ecdsa.PrivateKey) (*http.Response, error) {
 	endpoint := subscription.GetString("endpoint")
 	uaPublic, err := b64.DecodeString(subscription.GetString("p256dh"))
 	if err != nil {
@@ -173,7 +173,7 @@ func post(subscription *core.Record, m Message, payload []byte, key *ecdsa.Priva
 	req.Header.Set("Authorization", authorization)
 	req.Header.Set("Content-Encoding", "aes128gcm")
 	req.Header.Set("Content-Type", "application/octet-stream")
-	req.Header.Set("TTL", strconv.Itoa(ttl(m.Expires)))
+	req.Header.Set("TTL", strconv.Itoa(ttl(expires)))
 	req.Header.Set("Urgency", "high")
 	// No Topic header: Apple refuses a push that carries one (400 BadWebPushTopic).
 	// The notification's tag still replaces an earlier one on the phone.

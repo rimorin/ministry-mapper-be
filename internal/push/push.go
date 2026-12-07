@@ -92,7 +92,7 @@ func Send(app core.App, userID string, m Message) {
 		return
 	}
 	for _, record := range records {
-		resp, err := deliver(record, m, payload, key)
+		resp, err := deliver(record, payload, m.Expires, key)
 		if err != nil {
 			// Without its address: it identifies one phone.
 			var urlErr *url.Error
@@ -120,8 +120,8 @@ func Send(app core.App, userID string, m Message) {
 
 // deliver posts once more when the push service is busy or down (a 429, a 5xx
 // or no answer on the network), after the wait its Retry-After asks for.
-func deliver(record *core.Record, m Message, payload []byte, key *ecdsa.PrivateKey) (*http.Response, error) {
-	resp, err := post(record, m, payload, key)
+func deliver(record *core.Record, payload []byte, expires time.Time, key *ecdsa.PrivateKey) (*http.Response, error) {
+	resp, err := post(record, payload, expires, key)
 	wait := retryWait
 	var urlErr *url.Error
 	switch {
@@ -137,7 +137,7 @@ func deliver(record *core.Record, m Message, payload []byte, key *ecdsa.PrivateK
 		return resp, nil
 	}
 	time.Sleep(wait)
-	return post(record, m, payload, key)
+	return post(record, payload, expires, key)
 }
 
 // report raises a push that never arrived in Sentry, so a platform rule change
@@ -148,8 +148,8 @@ func report(record *core.Record, problem string) {
 	sentry.CaptureException(fmt.Errorf("push: %s did not take a notification: %s", u.Hostname(), problem))
 }
 
-// Save records a phone for the account. A phone already known moves to it,
-// which is what happens when someone else signs in on a shared phone. The
+// Save records a phone for the account. A phone already known moves to it, as
+// on a shared phone whose earlier account was not released at sign-in. The
 // lookup and the write share a transaction, so two saves of a new phone
 // cannot both insert it.
 func Save(app core.App, userID, endpoint, p256dh, auth string) error {
