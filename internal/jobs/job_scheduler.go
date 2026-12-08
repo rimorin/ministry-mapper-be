@@ -84,7 +84,7 @@ func ConfigureScheduler(app core.App) {
 	}
 
 	// Schedules are staggered so no two jobs fire at the same minute, and
-	// daily/monthly jobs run at 18:00–19:00 UTC (02:00–03:00 SGT), clear of the
+	// daily/monthly jobs run at 18:00–20:15 UTC (02:00–04:15 SGT), clear of the
 	// weekend 08:00–12:00 SGT peak field-service window.
 
 	// Every 5 min: assignments expire and maps need freeing in real time.
@@ -133,6 +133,12 @@ func ConfigureScheduler(app core.App) {
 	// Deletes assistant questions past their retention period.
 	addTask("cleanUpAssistantQuestions", "30 19 * * *", "enable-assistant-cleanup", func() error {
 		return cleanUpAssistantQuestions(app, time.Now())
+	})
+
+	// Daily — at 20:15 UTC (04:15 SGT), clear of PocketBase's 00:00 UTC WAL
+	// checkpoint. Reads the whole database to catch damage.
+	addTask("checkDatabaseIntegrity", "15 20 * * *", "enable-db-integrity-check", func() error {
+		return checkDatabaseIntegrity(app)
 	})
 
 	// Every minute, the shortest cron step, so it shares a minute with every
