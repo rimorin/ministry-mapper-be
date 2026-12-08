@@ -28,7 +28,7 @@ Stores territories, enforces who may see and change them, and runs the scheduled
 | 📑 **Reports** | Monthly and on-demand Excel reports, with an optional OpenAI summary |
 | 🤖 **Assistant** | Answers staff questions about their congregation and prepares changes for them to confirm |
 | 👤 **Account lifecycle** | Warns, then disables, accounts that stay inactive or never get a role |
-| 🔍 **Monitoring** | Sentry for errors and job panics; `GET /api/db-health` for uptime checks |
+| 🔍 **Monitoring** | Sentry for errors, job panics and a daily database integrity check; PocketBase's `GET /api/health` for uptime checks |
 
 ## Architecture
 
@@ -149,7 +149,7 @@ When `LITESTREAM_REPLICA_URL` is set and `pb_data/data.db` is missing, the conta
 
 ## Scheduled jobs
 
-Each job runs only while its LaunchDarkly flag is on. Start times are staggered, and the heavy jobs run at 02:00–03:30 Singapore time (18:00–19:30 UTC), outside the morning field-service hours.
+Each job runs only while its LaunchDarkly flag is on. Start times are staggered, and the heavy jobs run at 02:00–04:15 Singapore time (18:00–20:15 UTC), outside the morning field-service hours.
 
 | Job | Cron (UTC) | When (SGT) | Flag | What it does |
 |---|---|---|---|---|
@@ -161,6 +161,7 @@ Each job runs only while its LaunchDarkly flag is on. Start times are staggered,
 | `processInactiveUsers` | `30 18 * * *` | 02:30 daily | `enable-inactive-user-processing` | Warns, then disables, inactive accounts |
 | `processNewAddresses` | `0 19 * * *` | 03:00 daily | `enable-new-addresses-notification` | Emails the addresses added in the app in the last 24 hours |
 | `cleanUpAssistantQuestions` | `30 19 * * *` | 03:30 daily | `enable-assistant-cleanup` | Deletes assistant questions past their retention period |
+| `checkDatabaseIntegrity` | `15 20 * * *` | 04:15 daily | `enable-db-integrity-check` | Runs SQLite `PRAGMA quick_check` on `data.db` and reports damage to Sentry, while the 7-day Litestream backups still hold a clean copy |
 | `pingRealtimeClients` | `* * * * *` | Every minute | `enable-realtime-ping` | Sends each open realtime connection a ping, so Cloudflare's 125 s limit doesn't drop it |
 
 > [!NOTE]
@@ -172,7 +173,6 @@ Standard CRUD, sign-in and realtime use the [PocketBase JS SDK](https://github.c
 
 | Route | Who may call it | What it does |
 |---|---|---|
-| `GET /api/db-health` | Anyone | SQLite `PRAGMA quick_check` |
 | `/auth/apple/callback` | Apple's form post | Redirects Apple's sign-in reply to `PB_APP_URL/auth/callback` |
 | `/link/map` | Share link | The link's map and territory |
 | `/map/addresses` | Account or share link | All addresses and options of a map |

@@ -19,7 +19,7 @@ Claude never merges the PR; the user does. Run part A when asked to prepare a re
 
 1. `gh pr view <n> --json state,mergedAt,mergeCommit`.
 2. Production deploy: in the Coolify MCP, the latest deployment of production "Backend Engine" (`search_resources` finds it) for the merge commit. If it failed, read `get_deployment` with the log summary and ask before redeploying.
-3. Health: `curl -s https://be.ministry-mapper.com/api/db-health` answers 200 once the 60 s start period has passed.
+3. Health: `curl -s https://be.ministry-mapper.com/api/health` answers 200 once the 60 s start period has passed.
 4. Sentry: issues in `ministry-mapper-be` first seen since the deploy (Sentry MCP `search_issues`). Name any new one.
 5. Staging: if `git merge-base --is-ancestor origin/staging origin/master`, fast-forward it with `git push origin origin/master:staging` (no force). If staging already has newer work, leave it.
 6. Report: merged commit, deploy status, health, new Sentry issues.
