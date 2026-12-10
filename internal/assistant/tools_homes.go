@@ -31,17 +31,21 @@ const countedHome = `EXISTS (SELECT 1 FROM address_options ao JOIN options o ON 
 // atTryLimit is a nobody-home home that has had every try the congregation allows.
 const atTryLimit = `(a.status = 'not_home' AND c.max_tries > 0 AND COALESCE(a.not_home_tries, 0) >= c.max_tries)`
 
-// homeCountColumns counts the homes of a query over addresses a joined to its
-// congregation c, in homeCounts order.
+// homeColumns are read once per home in a MATERIALIZED CTE for
+// homeCountColumns to count: written into each sum, or in a subquery SQLite
+// flattens, countedHome's lookup ran once per sum and took most of the time.
+const homeColumns = `a.status AS status, ` + atTryLimit + ` AS at_limit, ` + countedHome + ` AS counted`
+
+// homeCountColumns counts homeColumns rows, in homeCounts order.
 const homeCountColumns = `
-	COALESCE(SUM(` + countedHome + ` AND a.status IN ('done', 'not_done', 'not_home')), 0) AS homes,
-	COALESCE(SUM(` + countedHome + ` AND a.status = 'done'), 0) AS done,
-	COALESCE(SUM(` + countedHome + ` AND a.status = 'not_done'), 0) AS not_done,
-	COALESCE(SUM(` + countedHome + ` AND a.status = 'not_home'), 0) AS not_home,
-	COALESCE(SUM(` + countedHome + ` AND ` + atTryLimit + `), 0) AS at_try_limit,
-	COALESCE(SUM(` + countedHome + ` AND a.status = 'do_not_call'), 0) AS dnc,
-	COALESCE(SUM(` + countedHome + ` AND a.status = 'invalid'), 0) AS invalid,
-	COALESCE(SUM(NOT ` + countedHome + `), 0) AS not_counted,
+	COALESCE(SUM(counted AND status IN ('done', 'not_done', 'not_home')), 0) AS homes,
+	COALESCE(SUM(counted AND status = 'done'), 0) AS done,
+	COALESCE(SUM(counted AND status = 'not_done'), 0) AS not_done,
+	COALESCE(SUM(counted AND status = 'not_home'), 0) AS not_home,
+	COALESCE(SUM(counted AND at_limit), 0) AS at_try_limit,
+	COALESCE(SUM(counted AND status = 'do_not_call'), 0) AS dnc,
+	COALESCE(SUM(counted AND status = 'invalid'), 0) AS invalid,
+	COALESCE(SUM(NOT counted), 0) AS not_counted,
 	COUNT(*) AS all_homes`
 
 type homeCountRow struct {
@@ -125,7 +129,10 @@ var homesTool = Tool{
 			return Result{}, err
 		}
 
-		where := []string{"a.congregation = {:congregation}"}
+		// No index on addresses starts with congregation: the territories
+		// condition lets SQLite reach them through (territory, status) instead
+		// of scanning every congregation's addresses.
+		where := []string{"a.congregation = {:congregation}", "t.congregation = {:congregation}"}
 		params := dbx.Params{"congregation": s.CongregationID}
 		add := func(condition string, values dbx.Params) {
 			where = append(where, condition)
@@ -202,29 +209,38 @@ var homesTool = Tool{
 			return listHomes(s, from+filter, params, options, limit, len(args.Status) == 1 && args.Status[0] == "do_not_call")
 		}
 
-		// What each row is counted by: the columns that name it and how it joins.
-		var keys, groupBy, join string
+		// What each row is counted by: the columns that name it, their names
+		// in the CTE, and how it joins.
+		var keys, names, groupBy, join string
 		var columns []string
 		switch args.GroupBy {
 		case "territory":
-			keys, groupBy = "t.id AS territory_id, t.code AS territory", "t.id"
+			keys, names, groupBy = "t.id AS territory_id, t.code AS territory", "territory_id, territory", "territory_id"
 			columns = []string{"territory"}
 		case "map":
-			keys, groupBy = "t.id AS territory_id, t.code AS territory, m.id AS map_id, m.description AS map", "m.id"
+			keys = "t.id AS territory_id, t.code AS territory, m.id AS map_id, m.description AS map"
+			names, groupBy = "territory_id, territory, map_id, map", "map_id"
 			columns = []string{"territory", "map"}
 		case "floor":
-			keys, groupBy = "COALESCE(a.floor, 0) AS floor", "COALESCE(a.floor, 0)"
+			keys, names, groupBy = "COALESCE(a.floor, 0) AS floor", "floor", "floor"
 			columns = []string{"floor"}
 		case "household_type":
-			keys, groupBy = "g.option AS option", "g.option"
+			keys, names, groupBy = "g.option AS option", "option", "option"
 			join = " JOIN address_options g ON g.address = a.id"
 			columns = []string{"household_type"}
 		case "total":
-			keys = "'' AS territory"
+			names = "'' AS territory"
 		default:
 			return Result{}, badArgs("unknown group_by %q", args.GroupBy)
 		}
-		query := "SELECT " + keys + "," + homeCountColumns + from + join + filter
+		// A constant key stays outside the CTE: with no homes matched, the sums
+		// still give one row, and a key read from the empty CTE would be NULL.
+		cte := homeColumns
+		if keys != "" {
+			cte = keys + ", " + cte
+		}
+		query := "WITH h AS MATERIALIZED (SELECT " + cte + from + join + filter + ")" +
+			" SELECT " + names + "," + homeCountColumns + " FROM h"
 		if groupBy != "" {
 			query += " GROUP BY " + groupBy
 		}
