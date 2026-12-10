@@ -7,6 +7,7 @@ import (
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 )
 
 type noteEntry struct {
@@ -74,13 +75,15 @@ func notesEmail(rows []noteRow, congregationName string, loc *time.Location, now
 	return data
 }
 
+const notesMaxLookback = 24 * time.Hour
+
 type CongregationData struct {
 	ID string `db:"congregation"`
 }
 
-// ProcessNote emails the congregation's administrators the notes updated since
-// since, word for word, grouped by map and in unit order.
-func ProcessNote(congID string, app core.App, since time.Time) error {
+// ProcessNote emails the congregation's administrators the notes updated after
+// since and up to until, word for word, grouped by map and in unit order.
+func ProcessNote(congID string, app core.App, since, until time.Time) error {
 	congRecord, err := app.FindRecordById("congregations", congID)
 	if err != nil {
 		return err
@@ -94,9 +97,10 @@ func ProcessNote(congID string, app core.App, since time.Time) error {
 		FROM addresses a
 		JOIN maps m ON m.id = a.map
 		LEFT JOIN territories t ON t.id = a.territory
-		WHERE a.congregation = {:congregation} AND a.last_notes_updated > {:since} AND TRIM(a.notes) != ''
+		WHERE a.congregation = {:congregation} AND a.last_notes_updated > {:since}
+		  AND a.last_notes_updated <= {:until} AND TRIM(a.notes) != ''
 		ORDER BY t.code, map_name, a.map, a.floor, a.sequence, a.code
-	`).Bind(dbx.Params{"congregation": congID, "since": dbTime(since)}).All(&rows)
+	`).Bind(dbx.Params{"congregation": congID, "since": dbTime(since), "until": dbTime(until)}).All(&rows)
 	if err != nil {
 		return err
 	}
@@ -122,21 +126,43 @@ func ProcessNote(congID string, app core.App, since time.Time) error {
 	return sendHTMLEmail(recipients, fmt.Sprintf("%s: %s", congregationName, pluralize(len(rows), "new note")), htmlBody, textBody)
 }
 
-// ProcessNotes emails administrators a digest of notes updated within the last
-// timeIntervalMinutes, one email per congregation.
-func ProcessNotes(app core.App, timeIntervalMinutes int) error {
-	since := time.Now().Add(-time.Duration(timeIntervalMinutes) * time.Minute)
-
-	congregations := []CongregationData{}
-	err := app.DB().NewQuery("SELECT DISTINCT congregation FROM addresses WHERE last_notes_updated > {:since} AND TRIM(notes) != ''").
-		Bind(dbx.Params{"since": dbTime(since)}).All(&congregations)
+// ProcessNotes emails each congregation the notes changed since its last
+// digest. The congregation's notes_sent_until moves only after its email goes
+// out, so a late or failed run catches up instead of skipping notes, but never
+// further back than notesMaxLookback. A congregation with no digest yet starts
+// firstRunMinutes back. The run stops a minute short of now, so a note stamped
+// before that has finished saving.
+func ProcessNotes(app core.App, firstRunMinutes int) error {
+	until := time.Now().Add(-time.Minute)
+	var congregations []struct {
+		ID    string         `db:"id"`
+		Since types.DateTime `db:"since"`
+	}
+	err := app.DB().NewQuery(`
+		SELECT id, since FROM (
+			SELECT c.id, MAX(COALESCE(NULLIF(c.notes_sent_until, ''), {:first}), {:oldest}) AS since
+			FROM congregations c
+		) c
+		WHERE EXISTS (SELECT 1 FROM addresses a WHERE a.congregation = c.id
+			AND a.last_notes_updated > c.since AND a.last_notes_updated <= {:until}
+			AND TRIM(a.notes) != '')
+	`).Bind(dbx.Params{
+		"first":  dbTime(until.Add(-time.Duration(firstRunMinutes) * time.Minute)),
+		"oldest": dbTime(until.Add(-notesMaxLookback)),
+		"until":  dbTime(until),
+	}).All(&congregations)
 	if err != nil {
 		return err
 	}
 
 	for _, c := range congregations {
-		if err := ProcessNote(c.ID, app, since); err != nil {
+		if err := ProcessNote(c.ID, app, c.Since.Time(), until); err != nil {
 			log.Printf("Error processing notes for congregation %s: %v", c.ID, err)
+			continue
+		}
+		if _, err := app.DB().NewQuery("UPDATE congregations SET notes_sent_until = {:until} WHERE id = {:id}").
+			Bind(dbx.Params{"until": dbTime(until), "id": c.ID}).Execute(); err != nil {
+			log.Printf("Error saving the notes digest time for congregation %s: %v", c.ID, err)
 		}
 	}
 	return nil
