@@ -65,8 +65,14 @@ func aggregateJobFor(app core.App, key string) *aggregateJob {
 // resetTerritoryAggregates (default true) controls whether the map's territory
 // aggregates are also recalculated.
 func ProcessMapAggregates(mapID string, app core.App, resetTerritoryAggregates ...bool) error {
+	_, err := recountMap(mapID, app, resetTerritoryAggregates...)
+	return err
+}
+
+// recountMap is ProcessMapAggregates that also reports whether the stored counts changed.
+func recountMap(mapID string, app core.App, resetTerritoryAggregates ...bool) (bool, error) {
 	if mapID == "" {
-		return apis.NewBadRequestError("Map ID is required", nil)
+		return false, apis.NewBadRequestError("Map ID is required", nil)
 	}
 
 	job := aggregateJobFor(app, "map:"+mapID)
@@ -97,7 +103,7 @@ func ScheduleMapAggregates(mapID string, app core.App) {
 		job.pending.Store(0)
 		defer job.run.Unlock()
 
-		if err := processMapAggregates(mapID, app); err != nil {
+		if _, err := processMapAggregates(mapID, app); err != nil {
 			app.Logger().Error("aggregate recalculation failed", "map", mapID, "err", err)
 		}
 	})
@@ -105,7 +111,7 @@ func ScheduleMapAggregates(mapID string, app core.App) {
 
 // processMapAggregates is ProcessMapAggregates without the lock. Callers must
 // already hold the map's job lock.
-func processMapAggregates(mapID string, app core.App, resetTerritoryAggregates ...bool) error {
+func processMapAggregates(mapID string, app core.App, resetTerritoryAggregates ...bool) (bool, error) {
 	aggregates := Aggregates{}
 	err := app.DB().NewQuery(`
         SELECT
@@ -130,7 +136,7 @@ func processMapAggregates(mapID string, app core.App, resetTerritoryAggregates .
     `).Bind(dbx.Params{"map": mapID}).One(&aggregates)
 	if err != nil {
 		log.Printf("Error finding records by filter for mapID %s: %v", mapID, err)
-		return err
+		return false, err
 	}
 
 	total := aggregates.Done + aggregates.NotDone + aggregates.NotHomeMaxTries + aggregates.NotHomeLessTries
@@ -153,7 +159,7 @@ func processMapAggregates(mapID string, app core.App, resetTerritoryAggregates .
 	mapRecord, err := app.FindRecordById("maps", mapID)
 	if err != nil {
 		log.Printf("Error finding map record by ID %s: %v", mapID, err)
-		return err
+		return false, err
 	}
 
 	var current storedAggregates
@@ -164,7 +170,7 @@ func processMapAggregates(mapID string, app core.App, resetTerritoryAggregates .
 	if current == next && mapRecord.GetInt("progress") == donePercentage {
 		// Nothing moved: skip the write, the realtime event it would broadcast,
 		// and the territory rollup that follows it.
-		return nil
+		return false, nil
 	}
 
 	mapRecord.Set("aggregates", next)
@@ -174,7 +180,7 @@ func processMapAggregates(mapID string, app core.App, resetTerritoryAggregates .
 	// counting is not overwritten with the value read above.
 	if err := app.SaveNoValidate(mapRecord.IgnoreUnchangedFields(true)); err != nil {
 		log.Printf("Error saving map record for mapID %s: %v", mapID, err)
-		return err
+		return false, err
 	}
 
 	reset := true
@@ -188,7 +194,7 @@ func processMapAggregates(mapID string, app core.App, resetTerritoryAggregates .
 		}
 	}
 
-	return nil
+	return true, nil
 }
 
 // ProcessTerritoryAggregates recalculates a territory's progress percentage

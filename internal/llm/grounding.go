@@ -6,10 +6,7 @@ import (
 	"strings"
 )
 
-var (
-	numberPattern     = regexp.MustCompile(`\d[\d,]*(?:\.\d+)?`)
-	quotedNamePattern = regexp.MustCompile(`["“]([^"”]+)["”]`)
-)
+var numberPattern = regexp.MustCompile(`\d[\d,]*(?:\.\d+)?`)
 
 // normaliseNumber makes "1,305", "1305" and "05" comparable to "1305" and "5".
 func normaliseNumber(n string) string {
@@ -58,23 +55,6 @@ func (f Figures) Check(texts ...string) error {
 	}
 	if len(invented) > 0 {
 		return fmt.Errorf("quotes numbers not in the prompt: %s", strings.Join(invented, ", "))
-	}
-	return nil
-}
-
-// GroundedQuotedNames rejects any quoted name, such as a map description, that
-// does not appear verbatim in source.
-func GroundedQuotedNames(source string, texts ...string) error {
-	var invented []string
-	for _, text := range texts {
-		for _, m := range quotedNamePattern.FindAllStringSubmatch(text, -1) {
-			if !strings.Contains(source, m[1]) {
-				invented = append(invented, fmt.Sprintf("%q", m[1]))
-			}
-		}
-	}
-	if len(invented) > 0 {
-		return fmt.Errorf("quotes names not in the prompt: %s", strings.Join(invented, ", "))
 	}
 	return nil
 }

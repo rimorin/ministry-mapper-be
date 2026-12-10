@@ -303,6 +303,10 @@ func TestHomes_ListsAndCountsOneMap(t *testing.T) {
 	if total["homes"] != 2 || total["not_home"] != 2 || total["at_try_limit"] != 1 || total["not_counted"] != 3 || total["all_homes"] != 5 {
 		t.Fatalf("total = %v", total)
 	}
+	none := run(t, s, homesTool, `{"map": "Blk 100A", "status": ["invalid"], "group_by": "total"}`).Rows
+	if len(none) != 1 || none[0]["all_homes"] != 0 {
+		t.Fatalf("total of no homes = %v", none)
+	}
 	left := run(t, s, homesTool, `{"map": "Blk 100A", "counted": false, "group_by": "territory"}`)
 	if len(left.Rows) != 1 || left.Rows[0]["territory"] != "T01" || left.Rows[0]["all_homes"] != 3 {
 		t.Fatalf("not counted = %v", left.Rows)

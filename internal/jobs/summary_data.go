@@ -1,137 +1,76 @@
 package jobs
 
 import (
+	"errors"
 	"fmt"
-	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
-	"ministry-mapper/internal/llm"
-
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 )
-
-// TerritoryProgress holds the current cumulative status snapshot for a single territory.
-type TerritoryProgress struct {
-	Id          string
-	Code        string
-	Description string
-	Progress    float64
-	Total       int
-	Done        int
-	NotDone     int
-	NotHome     int
-	DNC         int
-	Invalid     int
-	IsComplete  bool
-}
-
-// ActivityItem represents the count of a single status in monthly activity.
-type ActivityItem struct {
-	Status string
-	Count  int
-}
-
-// TerritoryMonthlyActivity holds what actually happened in a territory during the report month.
-type TerritoryMonthlyActivity struct {
-	TerritoryCode string
-	Done          int
-	NotHome       int
-	DNC           int
-	PrevDone      int // done in the previous period, for a pre-computed comparison
-}
 
 // Thresholds that turn raw counts into something worth an admin's attention.
 // Small territories trip percentage rules on one or two addresses, so every
 // rule also carries a minimum count.
 const (
-	fatigueReviewPct   = 35 // share of not-home addresses at the attempt limit
-	fatigueReviewMin   = 10 // ...and at least this many of them
-	staleMin           = 10 // retrying addresses untouched for over 14 days
-	highDNCMin         = 5  // do-not-call addresses on one map
-	actionItemsPerKind = 3
+	fatigueReviewPct = 35 // share of not-home addresses at the attempt limit
+	fatigueReviewMin = 10 // ...and at least this many of them
+	staleMin         = 10 // retrying addresses untouched for over 14 days
+	highDNCMin       = 5  // do-not-call addresses on one map
+	maxTodo          = 5
+	maxWaiting       = 5
+	waitingMonths    = 3
+	// A status change the same person reverses this soon after is a mis-tap.
+	undoWindow = 10 * time.Minute
 )
 
-// NotHomeFatigue summarises not-home retry state per territory.
-type NotHomeFatigue struct {
-	TerritoryCode string
-	MaxedOut      int
-	Retrying      int
-	Stale         int     // retrying addresses not retried in >14 days
-	MaxedOutPct   float64 // maxed_out / total * 100, pre-computed
-	ReviewNeeded  bool    // MaxedOut >= fatigueReviewMin and MaxedOutPct >= fatigueReviewPct
-}
+// The report is held when more homes than this break the activity log's chain
+// (a change whose old status is not the previous change's new status, or a home
+// whose status is not its last logged one), because the log has lost changes.
+const (
+	logGapMin = 10
+	logGapPct = 1
+)
 
-// ActionItem is one line the territory servant should act on. The list is
-// derived from thresholds in Go, shown in the email as a checklist, and handed
-// to the model so the narrative and the list never disagree.
+var errLogGap = errors.New("activity log does not match the homes")
+
+// ActionItem is one line of the email's to-do list: something only an
+// administrator can decide.
 type ActionItem struct {
 	Category string
 	Text     string
 	Color    string // status colour for the email's list marker
 }
 
-// Count returns this period's number of status changes to the given status.
-func (d SummaryData) Count(status string) int {
-	for _, a := range d.Activity {
-		if a.Status == status {
-			return a.Count
-		}
-	}
-	return 0
+type reportTile struct {
+	Label string
+	Value string
+	Color string
 }
 
-// MapHealthItem represents a single map for health reporting.
-type MapHealthItem struct {
-	TerritoryCode  string
-	MapCode        string
-	MapDescription string // display name; falls back to MapCode if empty
-	Progress       float64
-	DNC            int
-	NotDone        int
-}
-
-// LLMResponse holds the parsed JSON output from the AI model.
-type LLMResponse struct {
-	Coverage       string `json:"coverage"`
-	NeedsAttention string `json:"needs_attention"`
-}
-
-// SummaryData is the full data payload assembled from analytics views.
-// Available is set true only after a successful LLM call populates all narrative fields.
+// SummaryData is everything the report email shows, written as finished text.
 type SummaryData struct {
-	Available          bool
-	CongregationName   string
-	Period             string // "February 2026"
-	Territories        []TerritoryProgress
-	MonthlyByTerritory []TerritoryMonthlyActivity // per-territory activity for the report month
-	Activity           []ActivityItem
-	// Pre-counted facts handed to the LLM so it never has to derive a number.
-	ActiveTerritories int // territories with at least one visit this period
-	HouseholdsReached int // "done" changes this period
-	Visits            int // done + not_home + do_not_call this period (excludes resets/invalid)
-	// The period of equal length before this one, pre-counted so any comparison
-	// the narrative makes quotes a computed change rather than deriving one.
-	PreviousPeriod        string
-	HasPrevious           bool // false when the earlier window saw no visits
-	PrevHouseholdsReached int
-	PrevVisits            int
-	PrevActiveTerritories int
-	NotHomeFatigue        []NotHomeFatigue
-	StalledMaps           []MapHealthItem
-	CompletedMaps         []MapHealthItem
-	HighDNCMaps           []MapHealthItem // top 3 by DNC count
-	Coverage              string          // paragraph 1: what was covered this period
-	NeedsAttention        string          // paragraph 2: items for the territory servant to act on
+	Held         bool // the activity log failed its check, so no figures are shown
+	Visits       int
+	Reached      int
+	Tiles        []reportTile
+	Lines        []string // the period in a few one-fact lines
+	Waiting      string   // headline for territories nobody has visited lately
+	WaitingLines []string
+	Todo         []ActionItem
+	More         int // to-do items beyond the ones shown
+	HowWeCount   string
 }
 
 // OnDemandReportDays is the default rolling window size for on-demand reports.
 const OnDemandReportDays = 30
 
-// ReportPeriod defines the time window for an activity report.
-// Start is inclusive, End is exclusive (used in SQL: day >= Start AND day < End).
+// ReportPeriod defines the time window for an activity report, in the
+// congregation's time zone. Start is inclusive, End is exclusive.
 type ReportPeriod struct {
 	Start      time.Time
 	End        time.Time
@@ -140,37 +79,33 @@ type ReportPeriod struct {
 	IsOnDemand bool   // true for on-demand reports, false for scheduled monthly reports
 }
 
-// PreviousCalendarMonth returns a ReportPeriod covering the previous full calendar month.
-// Used by the scheduled monthly report job.
-func PreviousCalendarMonth() ReportPeriod {
-	rm := reportMonth()
+// PreviousCalendarMonth returns the previous full calendar month in loc.
+func PreviousCalendarMonth(loc *time.Location) ReportPeriod {
+	n := time.Now().In(loc)
+	rm := time.Date(n.Year(), n.Month(), 1, 0, 0, 0, 0, loc).AddDate(0, -1, 0)
 	return ReportPeriod{
-		Start:      rm,
-		End:        rm.AddDate(0, 1, 0),
-		Label:      rm.Format("January 2006"),
-		fileTag:    fmt.Sprintf("%s_%s", rm.AddDate(0, 1, 0).Format("01"), rm.AddDate(0, 1, 0).Format("06")),
-		IsOnDemand: false,
+		Start:   rm,
+		End:     rm.AddDate(0, 1, 0),
+		Label:   rm.Format("January 2006"),
+		fileTag: rm.AddDate(0, 1, 0).Format("01_06"),
 	}
 }
 
-// RollingDays returns a ReportPeriod covering the given number of days up to
-// and including today. Used by the on-demand report endpoint.
-func RollingDays(days int) ReportPeriod {
-	now := time.Now().UTC()
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+// RollingDays returns the given number of days up to and including today in loc.
+func RollingDays(days int, loc *time.Location) ReportPeriod {
+	n := time.Now().In(loc)
+	today := time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, loc)
 	start := today.AddDate(0, 0, -days)
-	end := today.AddDate(0, 0, 1) // exclusive upper bound — includes today
 	return ReportPeriod{
 		Start:      start,
-		End:        end,
+		End:        today.AddDate(0, 0, 1),
 		Label:      fmt.Sprintf("%s – %s", start.Format("2 Jan 2006"), today.Format("2 Jan 2006")),
 		fileTag:    fmt.Sprintf("%s_%s", start.Format("20060102"), today.Format("20060102")),
 		IsOnDemand: true,
 	}
 }
 
-// previous returns the period of equal length that ends where p starts, labelled
-// in the same style, so the narrative compares like with like.
+// previous returns the period of equal length that ends where p starts.
 func (p ReportPeriod) previous() ReportPeriod {
 	if !p.IsOnDemand {
 		start := p.Start.AddDate(0, -1, 0)
@@ -186,175 +121,204 @@ func (p ReportPeriod) previous() ReportPeriod {
 	}
 }
 
-// reportMonth returns the first day of the previous calendar month in UTC.
-func reportMonth() time.Time {
-	n := time.Now()
-	return time.Date(n.Year(), n.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -1, 0)
+// dbTime formats t the way PocketBase stores datetimes, so the strings compare
+// in time order.
+func dbTime(t time.Time) string {
+	return t.UTC().Format(types.DefaultDateLayout)
 }
 
-// queryTerritoryProgress fetches the current territory status snapshot from analytics_territories.
-func queryTerritoryProgress(app core.App, congregationId string) ([]TerritoryProgress, error) {
-	type row struct {
-		Id          string  `db:"id"`
-		Code        string  `db:"code"`
-		Description string  `db:"description"`
-		Progress    float64 `db:"progress"`
-		Total       int     `db:"total_addresses"`
-		Done        int     `db:"done"`
-		NotDone     int     `db:"not_done"`
-		NotHome     int     `db:"not_home"`
-		DNC         int     `db:"dnc"`
-		Invalid     int     `db:"invalid"`
+// localDate formats a stored datetime in loc, or returns "" when there is none.
+func localDate(stored string, loc *time.Location, layout string) string {
+	t, err := types.ParseDateTime(stored)
+	if err != nil || t.IsZero() {
+		return ""
 	}
-	var rows []row
+	return t.Time().In(loc).Format(layout)
+}
+
+type logRow struct {
+	Address   string `db:"address"`
+	Territory string `db:"code"`
+	Old       string `db:"old_status"`
+	New       string `db:"new_status"`
+	By        string `db:"changed_by"`
+	Created   string `db:"created"`
+	undone    bool
+}
+
+func isVisit(status string) bool {
+	return status == "done" || status == "not_home" || status == "do_not_call"
+}
+
+// queryLog returns the congregation's status changes since from, grouped by home
+// in time order, with mis-taps marked.
+func queryLog(app core.App, congregationID string, from time.Time) ([]logRow, error) {
+	var rows []logRow
 	err := app.DB().NewQuery(`
-		SELECT id, code, description, progress, total_addresses,
-		       done, not_done, not_home, dnc, invalid
-		FROM analytics_territories
-		WHERE congregation = {:congregation}
-		ORDER BY code
-	`).Bind(dbx.Params{"congregation": congregationId}).All(&rows)
+		SELECT l.address, COALESCE(t.code, '') AS code, l.old_status, l.new_status, l.changed_by, l.created
+		FROM addresses_log l
+		LEFT JOIN territories t ON t.id = l.territory
+		WHERE l.congregation = {:congregation} AND l.created >= {:from}
+		ORDER BY l.address, l.created, l.id
+	`).Bind(dbx.Params{"congregation": congregationID, "from": dbTime(from)}).All(&rows)
 	if err != nil {
-		return nil, fmt.Errorf("query territory progress: %w", err)
+		return nil, fmt.Errorf("query activity log: %w", err)
 	}
-
-	result := make([]TerritoryProgress, 0, len(rows))
-	for _, r := range rows {
-		tp := TerritoryProgress{
-			Id:          r.Id,
-			Code:        r.Code,
-			Description: r.Description,
-			Progress:    r.Progress,
-			Total:       r.Total,
-			Done:        r.Done,
-			NotDone:     r.NotDone,
-			NotHome:     r.NotHome,
-			DNC:         r.DNC,
-			Invalid:     r.Invalid,
-			IsComplete:  r.Progress >= 100,
-		}
-		result = append(result, tp)
-	}
-	return result, nil
+	markUndone(rows)
+	return rows, nil
 }
 
-// queryMonthlyActivity fetches status-change totals for the given period from analytics_daily_status.
-// visits counts real household contact only (done + not_home + do_not_call); resets to
-// not_done and invalid marks are status changes but not visits.
-func queryMonthlyActivity(app core.App, congregationId string, period ReportPeriod) (items []ActivityItem, reached, visits int, err error) {
-	type statusRow struct {
-		Status string `db:"new_status"`
-		Count  int    `db:"total"`
-	}
-	var statusRows []statusRow
-	err = app.DB().NewQuery(`
-		SELECT new_status, SUM(change_count) AS total
-		FROM analytics_daily_status
-		WHERE congregation = {:congregation}
-		  AND day >= {:start}
-		  AND day <  {:end}
-		GROUP BY new_status
-		ORDER BY total DESC
-	`).Bind(dbx.Params{
-		"congregation": congregationId,
-		"start":        period.Start.Format("2006-01-02"),
-		"end":          period.End.Format("2006-01-02"),
-	}).All(&statusRows)
-	if err != nil {
-		return nil, 0, 0, fmt.Errorf("query monthly activity: %w", err)
-	}
-
-	items = make([]ActivityItem, 0, len(statusRows))
-	for _, r := range statusRows {
-		switch r.Status {
-		case "done":
-			reached = r.Count
-			visits += r.Count
-		case "not_home", "do_not_call":
-			visits += r.Count
-		}
-		items = append(items, ActivityItem{Status: r.Status, Count: r.Count})
-	}
-
-	return items, reached, visits, nil
-}
-
-// queryMonthlyActivityByTerritory breaks down the period's status changes per territory.
-// This is the primary "what happened this period" signal for each territory.
-func queryMonthlyActivityByTerritory(app core.App, congregationId string, period ReportPeriod) ([]TerritoryMonthlyActivity, error) {
-	monthStart := period.Start.Format("2006-01-02")
-	monthEnd := period.End.Format("2006-01-02")
-
-	type row struct {
-		TerritoryCode string `db:"territory_code"`
-		Status        string `db:"new_status"`
-		Count         int    `db:"total"`
-	}
-	var rows []row
-	err := app.DB().NewQuery(`
-		SELECT t.code AS territory_code, ads.new_status, SUM(ads.change_count) AS total
-		FROM analytics_daily_status ads
-		JOIN territories t ON t.id = ads.territory
-		WHERE ads.congregation = {:congregation}
-		  AND ads.day >= {:start}
-		  AND ads.day <  {:end}
-		GROUP BY ads.territory, ads.new_status
-		ORDER BY t.code, ads.new_status
-	`).Bind(dbx.Params{
-		"congregation": congregationId,
-		"start":        monthStart,
-		"end":          monthEnd,
-	}).All(&rows)
-	if err != nil {
-		return nil, fmt.Errorf("query monthly activity by territory: %w", err)
-	}
-
-	// Aggregate into a map keyed by territory code
-	byTerritory := make(map[string]*TerritoryMonthlyActivity)
-	for _, r := range rows {
-		if _, ok := byTerritory[r.TerritoryCode]; !ok {
-			byTerritory[r.TerritoryCode] = &TerritoryMonthlyActivity{TerritoryCode: r.TerritoryCode}
-		}
-		a := byTerritory[r.TerritoryCode]
-		switch r.Status {
-		case "done":
-			a.Done = r.Count
-		case "not_home":
-			a.NotHome = r.Count
-		case "do_not_call":
-			a.DNC = r.Count
-		}
-	}
-
-	// Territories whose only change was a reset render as a row of zeros, which the
-	// narrative then comments on. Rank by Done so the top territories are the first rows.
-	result := make([]TerritoryMonthlyActivity, 0, len(byTerritory))
-	for _, v := range byTerritory {
-		if v.Done+v.NotHome+v.DNC == 0 {
+// markUndone marks mis-taps: a change its author reversed within undoWindow,
+// and the reversal.
+func markUndone(rows []logRow) {
+	for i := 1; i < len(rows); i++ {
+		a, b := &rows[i-1], &rows[i]
+		if a.undone || a.Address != b.Address || a.By != b.By || a.Old == a.New || b.Old != a.New || b.New != a.Old {
 			continue
 		}
-		result = append(result, *v)
-	}
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].Done != result[j].Done {
-			return result[i].Done > result[j].Done
+		at, errA := types.ParseDateTime(a.Created)
+		bt, errB := types.ParseDateTime(b.Created)
+		if errA == nil && errB == nil && bt.Time().Sub(at.Time()) <= undoWindow {
+			a.undone, b.undone = true, true
 		}
-		return result[i].TerritoryCode < result[j].TerritoryCode
-	})
-	return result, nil
+	}
 }
 
-// queryNotHomeFatigue fetches not-home retry counts per territory from analytics_not_home.
-// Stale counts retrying addresses that nobody has re-attempted in more than 14 days;
-// maxed-out addresses are excluded because no retry is expected for them.
-func queryNotHomeFatigue(app core.App, congregationId string) ([]NotHomeFatigue, error) {
-	type row struct {
-		TerritoryCode string `db:"territory_code"`
-		MaxedOut      int    `db:"maxed_out"`
-		Retrying      int    `db:"retrying"`
-		Stale         int    `db:"stale"`
+type periodActivity struct {
+	visits, notHome, dnc int
+	reached              int
+	reachedBy            map[string]int // territory code -> homes reached
+	worked               map[string]bool
+}
+
+func activityIn(rows []logRow, p ReportPeriod) periodActivity {
+	start, end := dbTime(p.Start), dbTime(p.End)
+	a := periodActivity{reachedBy: map[string]int{}, worked: map[string]bool{}}
+	reachedHomes := map[string]bool{}
+	for _, r := range rows {
+		if r.undone || r.Created < start || r.Created >= end || !isVisit(r.New) {
+			continue
+		}
+		a.visits++
+		// A deleted territory leaves its log rows without a code: they count as
+		// visits, but not toward any named territory.
+		named := r.Territory != ""
+		if named {
+			a.worked[r.Territory] = true
+		}
+		switch r.New {
+		case "not_home":
+			a.notHome++
+		case "do_not_call":
+			a.dnc++
+		case "done":
+			if !reachedHomes[r.Address] {
+				reachedHomes[r.Address] = true
+				if named {
+					a.reachedBy[r.Territory]++
+				}
+			}
+		}
 	}
-	var rows []row
+	a.reached = len(reachedHomes)
+	return a
+}
+
+// checkLog returns errLogGap when too many homes' logged changes do not chain
+// into their current status to trust figures counted from the log.
+func checkLog(app core.App, congregationID string, rows []logRow, from time.Time) error {
+	var current []struct {
+		ID     string `db:"id"`
+		Status string `db:"status"`
+	}
+	err := app.DB().NewQuery(`SELECT id, status FROM addresses WHERE id IN
+		(SELECT address FROM addresses_log WHERE congregation = {:congregation} AND created >= {:from})`).
+		Bind(dbx.Params{"congregation": congregationID, "from": dbTime(from)}).All(&current)
+	if err != nil {
+		return fmt.Errorf("query current statuses: %w", err)
+	}
+	status := make(map[string]string, len(current))
+	for _, a := range current {
+		status[a.ID] = a.Status
+	}
+
+	homes, broken := logBreaks(rows, status)
+	if broken > logGapMin && broken*100 > homes*logGapPct {
+		return fmt.Errorf("%w: %d breaks across %d homes", errLogGap, broken, homes)
+	}
+	return nil
+}
+
+// logBreaks counts the homes in rows and the changes that do not chain: one
+// whose old status is not the previous change's new status, or a home's last
+// change that is not its current status. Deleted homes have no current status.
+func logBreaks(rows []logRow, status map[string]string) (homes, broken int) {
+	for i, r := range rows {
+		first := i == 0 || rows[i-1].Address != r.Address
+		last := i == len(rows)-1 || rows[i+1].Address != r.Address
+		if first {
+			homes++
+		}
+		current, exists := status[r.Address]
+		if (!first && rows[i-1].New != r.Old) || (last && exists && current != r.New) {
+			broken++
+		}
+	}
+	return homes, broken
+}
+
+func queryFinished(app core.App, congregationID string, p ReportPeriod) ([]string, error) {
+	var codes []string
+	err := app.DB().NewQuery(`
+		SELECT DISTINCT territory_code FROM territories_log
+		WHERE congregation = {:congregation} AND action = 'completed'
+		  AND created >= {:start} AND created < {:end}
+		ORDER BY territory_code
+	`).Bind(dbx.Params{"congregation": congregationID, "start": dbTime(p.Start), "end": dbTime(p.End)}).Column(&codes)
+	if err != nil {
+		return nil, fmt.Errorf("query finished territories: %w", err)
+	}
+	return codes, nil
+}
+
+type lastVisit struct {
+	Code string `db:"code"`
+	Last string `db:"last"` // empty when no visit is on record
+}
+
+// queryLastVisits returns every territory with homes and its last visit before
+// end, oldest first.
+func queryLastVisits(app core.App, congregationID string, end time.Time) ([]lastVisit, error) {
+	var rows []lastVisit
+	err := app.DB().NewQuery(`
+		SELECT t.code, COALESCE(MAX(l.created), '') AS last
+		FROM territories t
+		LEFT JOIN addresses_log l ON l.territory = t.id AND l.created < {:end}
+		     AND l.new_status IN ('done', 'not_home', 'do_not_call')
+		WHERE t.congregation = {:congregation}
+		  AND EXISTS (SELECT 1 FROM addresses a WHERE a.territory = t.id)
+		GROUP BY t.id
+		ORDER BY last, t.code
+	`).Bind(dbx.Params{"congregation": congregationID, "end": dbTime(end)}).All(&rows)
+	if err != nil {
+		return nil, fmt.Errorf("query last visits: %w", err)
+	}
+	return rows, nil
+}
+
+type notHomeFatigue struct {
+	TerritoryCode string `db:"territory_code"`
+	MaxedOut      int    `db:"maxed_out"`
+	Retrying      int    `db:"retrying"`
+	Stale         int    `db:"stale"` // retrying addresses not retried in >14 days
+}
+
+func (f notHomeFatigue) reviewNeeded() bool {
+	return f.MaxedOut >= fatigueReviewMin && f.MaxedOut*100 >= fatigueReviewPct*(f.MaxedOut+f.Retrying)
+}
+
+func queryNotHomeFatigue(app core.App, congregationID string) ([]notHomeFatigue, error) {
+	var rows []notHomeFatigue
 	err := app.DB().NewQuery(`
 		SELECT t.code AS territory_code,
 		       SUM(CASE WHEN anh.retry_status = 'maxed_out' THEN 1 ELSE 0 END) AS maxed_out,
@@ -366,31 +330,42 @@ func queryNotHomeFatigue(app core.App, congregationId string) ([]NotHomeFatigue,
 		WHERE anh.congregation = {:congregation}
 		GROUP BY anh.territory
 		ORDER BY territory_code
-	`).Bind(dbx.Params{"congregation": congregationId}).All(&rows)
+	`).Bind(dbx.Params{"congregation": congregationID}).All(&rows)
 	if err != nil {
 		return nil, fmt.Errorf("query not-home fatigue: %w", err)
 	}
+	return rows, nil
+}
 
-	result := make([]NotHomeFatigue, 0, len(rows))
-	for _, r := range rows {
-		pct := 0.0
-		if r.MaxedOut+r.Retrying > 0 {
-			pct = math.Round(float64(r.MaxedOut)/float64(r.MaxedOut+r.Retrying)*1000) / 10
-		}
-		result = append(result, NotHomeFatigue{
-			TerritoryCode: r.TerritoryCode,
-			MaxedOut:      r.MaxedOut,
-			Retrying:      r.Retrying,
-			Stale:         r.Stale,
-			MaxedOutPct:   pct,
-			ReviewNeeded:  r.MaxedOut >= fatigueReviewMin && pct >= fatigueReviewPct,
-		})
+type dncMap struct {
+	TerritoryCode string `db:"territory_code"`
+	Description   string `db:"map_description"`
+	DNC           int    `db:"dnc"`
+}
+
+func queryHighDNCMaps(app core.App, congregationID string) ([]dncMap, error) {
+	var rows []dncMap
+	err := app.DB().NewQuery(`
+		SELECT t.code AS territory_code,
+		       COALESCE(NULLIF(m.description, ''), m.code) AS map_description,
+		       am.dnc
+		FROM analytics_maps am
+		JOIN maps m ON m.id = am.id
+		JOIN territories t ON t.id = am.territory
+		WHERE am.congregation = {:congregation} AND am.dnc >= {:min}
+		ORDER BY am.dnc DESC, t.code, m.code
+	`).Bind(dbx.Params{"congregation": congregationID, "min": highDNCMin}).All(&rows)
+	if err != nil {
+		return nil, fmt.Errorf("query do-not-call maps: %w", err)
 	}
-	return result, nil
+	for i := range rows {
+		rows[i].Description = stripTerritorySuffix(rows[i].Description, rows[i].TerritoryCode)
+	}
+	return rows, nil
 }
 
 // stripTerritorySuffix removes a trailing "(CODE)" from a map description when
-// it repeats the territory code, so the narrative does not say "M04 ... (M04)".
+// it repeats the territory code, so a line does not say "M04 ... (M04)".
 func stripTerritorySuffix(description, territoryCode string) string {
 	suffix := "(" + territoryCode + ")"
 	if territoryCode != "" && strings.HasSuffix(description, suffix) {
@@ -399,355 +374,194 @@ func stripTerritorySuffix(description, territoryCode string) string {
 	return description
 }
 
-// queryMapHealth fetches per-map progress from analytics_maps and classifies
-// maps as stalled (0%, work remaining; the three with most unworked addresses),
-// completed (100%), or high DNC (at least highDNCMin, top three).
-func queryMapHealth(app core.App, congregationId string) (stalled, completed, highDNC []MapHealthItem, err error) {
-	type row struct {
-		TerritoryCode  string  `db:"territory_code"`
-		MapCode        string  `db:"map_code"`
-		MapDescription string  `db:"map_description"`
-		Progress       float64 `db:"progress"`
-		DNC            int     `db:"dnc"`
-		NotDone        int     `db:"not_done"`
-	}
-	var rows []row
-	err = app.DB().NewQuery(`
-		SELECT t.code AS territory_code, m.code AS map_code,
-		       COALESCE(NULLIF(m.description, ''), m.code) AS map_description,
-		       am.progress,
-		       COALESCE(am.dnc, 0)      AS dnc,
-		       COALESCE(am.not_done, 0) AS not_done
-		FROM analytics_maps am
-		JOIN maps m ON m.id = am.id
-		JOIN territories t ON t.id = am.territory
-		WHERE am.congregation = {:congregation}
-		ORDER BY t.code, m.code
-	`).Bind(dbx.Params{"congregation": congregationId}).All(&rows)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("query map health: %w", err)
-	}
-
-	items := make([]MapHealthItem, len(rows))
-	for i, r := range rows {
-		items[i] = MapHealthItem{
-			TerritoryCode:  r.TerritoryCode,
-			MapCode:        r.MapCode,
-			MapDescription: stripTerritorySuffix(r.MapDescription, r.TerritoryCode),
-			Progress:       r.Progress,
-			DNC:            r.DNC,
-			NotDone:        r.NotDone,
-		}
-		if r.Progress == 0 && r.NotDone > 0 {
-			stalled = append(stalled, items[i])
-		}
-		if r.Progress >= 100 {
-			completed = append(completed, items[i])
-		}
-	}
-
-	sort.SliceStable(stalled, func(i, j int) bool { return stalled[i].NotDone > stalled[j].NotDone })
-	if len(stalled) > actionItemsPerKind {
-		stalled = stalled[:actionItemsPerKind]
-	}
-
-	byDNC := append([]MapHealthItem(nil), items...)
-	sort.SliceStable(byDNC, func(i, j int) bool { return byDNC[i].DNC > byDNC[j].DNC })
-	for i, m := range byDNC {
-		if i >= actionItemsPerKind || m.DNC < highDNCMin {
-			break
-		}
-		highDNC = append(highDNC, m)
-	}
-
-	return stalled, completed, highDNC, nil
-}
-
-// BuildSummaryData queries the analytics views and assembles a SummaryData struct
-// ready for prompt building. The Available field is left false until the LLM call succeeds.
+// BuildSummaryData counts the period's activity and the current state for the
+// report email. It returns errLogGap when the activity log cannot be trusted.
 func BuildSummaryData(app core.App, congregation *core.Record, period ReportPeriod) (SummaryData, error) {
 	cid := congregation.Id
-	name, _ := congregation.Get("name").(string)
-
-	activity, reached, visits, err := queryMonthlyActivity(app, cid, period)
-	if err != nil {
-		return SummaryData{}, err
-	}
-
-	monthlyByTerritory, err := queryMonthlyActivityByTerritory(app, cid, period)
-	if err != nil {
-		return SummaryData{}, err
-	}
-
 	prev := period.previous()
-	_, prevReached, prevVisits, err := queryMonthlyActivity(app, cid, prev)
-	if err != nil {
-		return SummaryData{}, err
-	}
-	prevByTerritory, err := queryMonthlyActivityByTerritory(app, cid, prev)
-	if err != nil {
-		return SummaryData{}, err
-	}
-	prevDone := make(map[string]int, len(prevByTerritory))
-	for _, a := range prevByTerritory {
-		prevDone[a.TerritoryCode] = a.Done
-	}
-	for i := range monthlyByTerritory {
-		monthlyByTerritory[i].PrevDone = prevDone[monthlyByTerritory[i].TerritoryCode]
-	}
 
-	territories, err := queryTerritoryProgress(app, cid)
+	rows, err := queryLog(app, cid, prev.Start)
 	if err != nil {
 		return SummaryData{}, err
 	}
-
+	if err := checkLog(app, cid, rows, prev.Start); err != nil {
+		return SummaryData{}, err
+	}
+	finished, err := queryFinished(app, cid, period)
+	if err != nil {
+		return SummaryData{}, err
+	}
+	visits, err := queryLastVisits(app, cid, period.End)
+	if err != nil {
+		return SummaryData{}, err
+	}
 	fatigue, err := queryNotHomeFatigue(app, cid)
 	if err != nil {
 		return SummaryData{}, err
 	}
-
-	stalled, completed, highDNC, err := queryMapHealth(app, cid)
+	dnc, err := queryHighDNCMaps(app, cid)
 	if err != nil {
 		return SummaryData{}, err
 	}
 
-	return SummaryData{
-		Available:             false,
-		CongregationName:      name,
-		Period:                period.Label,
-		Territories:           territories,
-		MonthlyByTerritory:    monthlyByTerritory,
-		Activity:              activity,
-		ActiveTerritories:     len(monthlyByTerritory),
-		HouseholdsReached:     reached,
-		Visits:                visits,
-		PreviousPeriod:        prev.Label,
-		HasPrevious:           prevVisits > 0,
-		PrevHouseholdsReached: prevReached,
-		PrevVisits:            prevVisits,
-		PrevActiveTerritories: len(prevByTerritory),
-		NotHomeFatigue:        fatigue,
-		StalledMaps:           stalled,
-		CompletedMaps:         completed,
-		HighDNCMaps:           highDNC,
-	}, nil
+	var logStart string
+	if err := app.DB().NewQuery("SELECT COALESCE(MIN(created), '') FROM addresses_log WHERE congregation = {:congregation}").
+		Bind(dbx.Params{"congregation": cid}).Row(&logStart); err != nil {
+		return SummaryData{}, fmt.Errorf("query log start: %w", err)
+	}
+
+	return summarize(reportInputs{rows, finished, visits, logStart, fatigue, dnc}, period, time.Now()), nil
 }
 
-// ActionItems derives the prioritised checklist from the thresholded data: the
-// territories needing a not-home review, those with stale retries, stalled maps
-// and DNC-heavy maps, at most actionItemsPerKind of each, most severe first.
-func (d SummaryData) ActionItems() []ActionItem {
-	var items []ActionItem
+type reportInputs struct {
+	rows     []logRow
+	finished []string
+	visits   []lastVisit
+	logStart string // the congregation's first logged change
+	fatigue  []notHomeFatigue
+	dnc      []dncMap
+}
 
-	review := make([]NotHomeFatigue, 0, len(d.NotHomeFatigue))
-	stale := make([]NotHomeFatigue, 0, len(d.NotHomeFatigue))
-	for _, f := range d.NotHomeFatigue {
-		if f.ReviewNeeded {
+// summarize writes the email's figures and lines from what the queries returned.
+func summarize(in reportInputs, period ReportPeriod, asOf time.Time) SummaryData {
+	loc := period.Start.Location()
+	prev := period.previous()
+	now := activityIn(in.rows, period)
+	d := SummaryData{Visits: now.visits, Reached: now.reached}
+	if now.visits > 0 {
+		d.Tiles = []reportTile{
+			{"Visits", thousands(now.visits), "1f2937"},
+			{"Reached", thousands(now.reached), "16a34a"},
+			{"Nobody home", thousands(now.notHome), "d97706"},
+			{"Do not call", thousands(now.dnc), "dc2626"},
+		}
+	}
+	d.Lines = periodLines(now, activityIn(in.rows, prev), prev.Label, in.finished)
+	cutoff := dbTime(period.End.AddDate(0, -waitingMonths, 0))
+	d.Waiting, d.WaitingLines = waitingLines(in.visits, cutoff, localDate(in.logStart, loc, "January 2006"), loc)
+	d.Todo, d.More = todoItems(in.fatigue, in.dnc, now.worked, in.visits, cutoff, loc)
+	d.HowWeCount = fmt.Sprintf("Reached counts each home once. Visits count every visit recorded, except changes undone within 10 minutes. "+
+		"Waiting longest and To do are as of %s. Dates use %s time.", asOf.In(loc).Format("2 Jan 2006"), loc)
+	return d
+}
+
+func periodLines(now, before periodActivity, prevLabel string, finished []string) []string {
+	if now.visits == 0 {
+		return []string{"No visits recorded."}
+	}
+	first := fmt.Sprintf("%s reached in %s", pluralize(now.reached, "home"), pluralize(len(now.worked), "territory"))
+	if before.visits > 0 {
+		first += fmt.Sprintf(" (%s: %s in %d)", prevLabel, thousands(before.reached), len(before.worked))
+	}
+	lines := []string{first + "."}
+	if len(finished) > 0 {
+		lines = append(lines, "Finished: "+strings.Join(finished, ", ")+".")
+	}
+	if len(now.reachedBy) > 1 {
+		codes := make([]string, 0, len(now.reachedBy))
+		for code := range now.reachedBy {
+			codes = append(codes, code)
+		}
+		sort.Slice(codes, func(i, j int) bool {
+			if now.reachedBy[codes[i]] != now.reachedBy[codes[j]] {
+				return now.reachedBy[codes[i]] > now.reachedBy[codes[j]]
+			}
+			return codes[i] < codes[j]
+		})
+		top := make([]string, 0, 3)
+		for _, code := range codes[:min(3, len(codes))] {
+			top = append(top, fmt.Sprintf("%s (%s)", code, thousands(now.reachedBy[code])))
+		}
+		lines = append(lines, "Most homes reached: "+strings.Join(top, ", ")+".")
+	}
+	return lines
+}
+
+// waitingLines lists the territories nobody has visited since cutoff, oldest
+// first, grouped by the month of their last visit. Visits before recordsBegan
+// are not known.
+func waitingLines(visits []lastVisit, cutoff, recordsBegan string, loc *time.Location) (string, []string) {
+	var waiting []lastVisit
+	for _, v := range visits {
+		if v.Last < cutoff {
+			waiting = append(waiting, v)
+		}
+	}
+	if len(waiting) == 0 {
+		return "", nil
+	}
+
+	var lines []string
+	group := ""
+	for _, v := range waiting[:min(maxWaiting, len(waiting))] {
+		label := "No visits since records began in " + recordsBegan
+		if recordsBegan == "" {
+			label = "No visits on record"
+		}
+		if month := localDate(v.Last, loc, "January 2006"); month != "" {
+			label = "Last visit in " + month
+		}
+		if label == group {
+			lines[len(lines)-1] += ", " + v.Code
+			continue
+		}
+		group = label
+		lines = append(lines, label+": "+v.Code)
+	}
+	if more := len(waiting) - maxWaiting; more > 0 {
+		lines = append(lines, fmt.Sprintf("and %d more.", more))
+	}
+	return fmt.Sprintf("%s had no visits for %d months or more.", pluralize(len(waiting), "territory"), waitingMonths), lines
+}
+
+// todoItems lists what needs an administrator's decision, most serious first:
+// homes nobody answered on every try, return visits waiting in territories no one
+// worked this period (those waiting longer are already under Waiting longest),
+// and maps with many do-not-call homes.
+func todoItems(fatigue []notHomeFatigue, dnc []dncMap, worked map[string]bool, visits []lastVisit, cutoff string, loc *time.Location) ([]ActionItem, int) {
+	last := make(map[string]string, len(visits))
+	for _, v := range visits {
+		last[v.Code] = v.Last
+	}
+	var review, stale []notHomeFatigue
+	for _, f := range fatigue {
+		if f.reviewNeeded() {
 			review = append(review, f)
 		}
-		if f.Stale >= staleMin {
+		if f.Stale >= staleMin && !worked[f.TerritoryCode] && last[f.TerritoryCode] >= cutoff {
 			stale = append(stale, f)
 		}
 	}
 	sort.SliceStable(review, func(i, j int) bool { return review[i].MaxedOut > review[j].MaxedOut })
 	sort.SliceStable(stale, func(i, j int) bool { return stale[i].Stale > stale[j].Stale })
 
-	// Everyday words, one fact each: the reader is often an elder on a phone.
-	for _, f := range capItems(review) {
+	notHome := statusOf("not_home").Fill
+	var items []ActionItem
+	for _, f := range review {
 		items = append(items, ActionItem{"Nobody home after all tries", fmt.Sprintf(
-			"%s: %d homes had nobody home on every allowed visit. Decide whether to reset them, mark them invalid, or plan a special visit.",
-			f.TerritoryCode, f.MaxedOut), statusOf("not_home").Fill})
+			"%s: %s had nobody home on every try. Decide whether to reset them, mark them invalid, or plan a special visit.",
+			f.TerritoryCode, pluralize(f.MaxedOut, "home")), notHome})
 	}
-	for _, f := range capItems(stale) {
-		items = append(items, ActionItem{"Return visits overdue", fmt.Sprintf(
-			"%s: %d homes are waiting for a return visit and have not been tried for over two weeks.", f.TerritoryCode, f.Stale), statusOf("not_home").Fill})
+	for _, f := range stale {
+		items = append(items, ActionItem{"Return visits waiting", fmt.Sprintf(
+			"%s: %s waiting for a return visit. Nobody has visited %s since %s.", f.TerritoryCode, pluralize(f.Stale, "home"),
+			f.TerritoryCode, localDate(last[f.TerritoryCode], loc, "2 Jan 2006")), notHome})
 	}
-	for _, m := range capItems(d.StalledMaps) {
-		items = append(items, ActionItem{"Map not started", fmt.Sprintf(
-			"%s, map \"%s\": %d homes, none visited yet.", m.TerritoryCode, m.MapDescription, m.NotDone), statusOf("invalid").Fill})
-	}
-	for _, m := range capItems(d.HighDNCMaps) {
+	for _, m := range dnc {
 		items = append(items, ActionItem{"Many do-not-call homes", fmt.Sprintf(
-			"%s, map \"%s\": %d homes have asked not to be called again.", m.TerritoryCode, m.MapDescription, m.DNC), statusOf("do_not_call").Fill})
+			"%s, map \"%s\": %d homes asked not to be called again.", m.TerritoryCode, m.Description, m.DNC), statusOf("do_not_call").Fill})
 	}
-	return items
+	if len(items) > maxTodo {
+		return items[:maxTodo], len(items) - maxTodo
+	}
+	return items, 0
 }
 
-func capItems[T any](items []T) []T {
-	if len(items) > actionItemsPerKind {
-		return items[:actionItemsPerKind]
+// thousands formats n with comma separators: 12345 -> "12,345".
+func thousands(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
 	}
-	return items
-}
-
-// BuildPrompt constructs the system and user messages sent to the LLM.
-// Figures the narrative needs are pre-counted in data, and anything that must not
-// appear in the narrative is left out of the prompt rather than forbidden by a rule —
-// re-opened counts and zero-visit territories were mentioned anyway when forbidden.
-func BuildPrompt(data SummaryData) (systemMsg, userMsg string) {
-	systemMsg = `You are the territory servant for a Jehovah's Witness congregation, writing the
-territory activity report for your service overseer and fellow elders.
-
-MINISTRY CONTEXT:
-- Publishers work their assigned territories house-to-house, calling on each household
-  to share Bible-based material and offer the good news of God's Kingdom
-  (Matthew 24:14; Acts 20:20)
-- Each household visit is recorded with a status:
-    done         — a householder was home and the publisher could share the good news
-    not_home     — no one answered; publisher will make a return visit
-    do_not_call  — householder declined further visits (DNC); permanently recorded
-    invalid      — address is inaccessible, non-existent, or otherwise unreachable
-    not_done     — address is unworked, awaiting a publisher
-- A not_home address is retried up to an attempt limit:
-    retrying             — within the limit; return visits are planned (normal)
-    high not home tries  — limit reached with no contact; the territory servant must
-                           decide: reset the address, note it invalid, or organise a
-                           special return visit effort
-- A stalled map (0% progress with unworked addresses) means those householders have
-  not been reached at all — it is likely unassigned or inadvertently overlooked
-
-REPORT READERS:
-- Territory servant: assigns maps to publishers and follows up high not-home-tries addresses
-- Service overseer: has oversight of overall field ministry health and encourages publishers
-
-YOUR DATA:
-- VERIFIED FACTS — already counted for you. Quote these figures exactly. Never
-  recount them from the tables below and never adjust them.
-- PREVIOUS PERIOD — the same figures for the period of equal length before this
-  one, with the change already computed (this period minus previous). These are
-  verified facts too. When the previous period line says no visits were recorded,
-  there is nothing to compare against.
-- TERRITORY ACTIVITY — one row per territory that saw real visits this period,
-  ordered by Done, highest first. Territories with no visits are not listed.
-    Done / Not Home / DNC                  = this period's visits only
-    Prev Done                              = done in the previous period, for comparison
-    Total / Invalid / Overall% / Remaining = cumulative state as of the report date
-    Total     = every address in the territory, all statuses combined
-    Invalid   = permanently unreachable; counted in Total but can never be completed,
-                so a high Invalid lowers the maximum achievable progress
-    Overall%  = (done + exhausted not-home) / Total x 100, cumulative across all periods
-    Remaining = not_done addresses in the territory right now, not just this period
-- ACTION ITEMS — the concerns the territory servant should act on, already
-  thresholded and ordered most serious first: territories with high not home tries
-  above the review level, stale return visits, stalled maps, and DNC-heavy maps.
-  The reader sees this same list beside your text, so you never need to repeat it all.
-- COMPLETED MAPS — maps that reached 100% as of the report date
-
-WRITE EXACTLY TWO PARAGRAPHS:
-
-Paragraph 1 — WHAT WAS DONE (2-3 sentences):
-  How many territories had visits and how many homes were reached, from VERIFIED FACTS.
-  If PREVIOUS PERIOD figures are given, one sentence: "up N from M" or "down N from M",
-  quoting both figures exactly as given.
-  Name the three territories where the most homes were reached, with their Done figures.
-  If a map was finished, name it — that is the clearest result worth reporting.
-
-Paragraph 2 — WHAT NEEDS ATTENTION (1-3 sentences):
-  Pick the single most serious item from up to three categories of ACTION ITEMS,
-  at most three items in total. Name the place, give the number, say what it means.
-  Do not list every item; the reader has the full list next to your text.
-  If ACTION ITEMS is empty, say in one sentence that there is nothing to act on.
-
-` + llm.PlainLanguageRules + `- Start each sentence with the place (territory or map), then the number, then what it means.
-- Say "finished", not completed or 100%. Say "not started", not stalled or 0%. Call reached
-  homes "reached", every time.
-- Never use these words: attempt limit, threshold, review level, concentration, cumulative,
-  retrying, status, progress percentage.
-- Compare with the previous period only through the change values given; when none are
-  given, make no comparison at all.
-- A high nobody-home count is a concern, never a strength.
-- Do not recommend which territory to assign next — that is the territory servant's decision.
-- Name a map by its description as shown, e.g. map "Block 412" in territory M05 — never
-  slash notation like "M05/112 (5)".
-
-Respond only in this exact JSON schema:
-{
-  "coverage": "<paragraph 1>",
-  "needs_attention": "<paragraph 2>"
-}`
-
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "CONGREGATION: %s\nREPORT PERIOD: %s\n\n", data.CongregationName, data.Period)
-
-	// ── Verified facts (current state) ──
-	sb.WriteString("VERIFIED FACTS (quote exactly; do not recount):\n")
-	fmt.Fprintf(&sb, "  %-37s %d\n", "Territories with visits this period:", data.ActiveTerritories)
-	fmt.Fprintf(&sb, "  %-37s %d\n", "Households reached (done):", data.HouseholdsReached)
-	fmt.Fprintf(&sb, "  %-37s %d\n", "Total visits (done + not home + DNC):", data.Visits)
-
-	if data.HasPrevious {
-		fmt.Fprintf(&sb, "\nPREVIOUS PERIOD (%s), with change to this period already computed:\n", data.PreviousPeriod)
-		fmt.Fprintf(&sb, "  %-37s %d   change: %+d\n", "Territories with visits:", data.PrevActiveTerritories, data.ActiveTerritories-data.PrevActiveTerritories)
-		fmt.Fprintf(&sb, "  %-37s %d   change: %+d\n", "Households reached (done):", data.PrevHouseholdsReached, data.HouseholdsReached-data.PrevHouseholdsReached)
-		fmt.Fprintf(&sb, "  %-37s %d   change: %+d\n", "Total visits (done + not home + DNC):", data.PrevVisits, data.Visits-data.PrevVisits)
-	} else {
-		fmt.Fprintf(&sb, "\nPREVIOUS PERIOD (%s): no visits recorded, so there is nothing to compare against.\n", data.PreviousPeriod)
-	}
-
-	// Build a lookup map: territory code → TerritoryProgress for enriching the activity table
-	territoryByCode := make(map[string]TerritoryProgress, len(data.Territories))
-	for _, t := range data.Territories {
-		territoryByCode[t.Code] = t
-	}
-
-	// ── Per-territory activity, ranked by Done (primary analysis signal) ──
-	fmt.Fprintf(&sb, "\nTERRITORY ACTIVITY — %s (ordered by Done, highest first):\n", data.Period)
-	if len(data.MonthlyByTerritory) > 0 {
-		sb.WriteString("Done/Prev Done/Not Home/DNC = this and previous period | Total/Invalid/Overall%/Remaining = cumulative state\n")
-		sb.WriteString("Territory | Done | Prev Done | Not Home | DNC | Total | Invalid | Overall% | Remaining\n")
-		for _, a := range data.MonthlyByTerritory {
-			t := territoryByCode[a.TerritoryCode]
-			fmt.Fprintf(&sb, "%-10s| %4d | %9d | %8d | %3d | %5d | %7d | %7.0f%% | %9d\n",
-				truncate(a.TerritoryCode, 10),
-				a.Done, a.PrevDone, a.NotHome, a.DNC,
-				t.Total, t.Invalid, t.Progress, t.NotDone)
-		}
-	} else {
-		sb.WriteString("No visits recorded this period.\n")
-	}
-
-	// Kept separate from the visit count above: resets and invalid marks are not visits.
-	fmt.Fprintf(&sb, "\nAll status changes for %s (includes resets and invalid marks, which are not visits):\n", data.Period)
-	for _, a := range data.Activity {
-		fmt.Fprintf(&sb, "  %-24s %4d\n", statusLabel(a.Status)+":", a.Count)
-	}
-
-	// ── Action items (thresholded and prioritised in Go) ──
-	items := data.ActionItems()
-	if len(items) == 0 {
-		sb.WriteString("\nACTION ITEMS: none\n")
-	} else {
-		sb.WriteString("\nACTION ITEMS (most serious first; the reader sees this list too):\n")
-		for _, item := range items {
-			fmt.Fprintf(&sb, "  [%s] %s\n", item.Category, item.Text)
-		}
-	}
-
-	// ── Completed maps ──
-	if len(data.CompletedMaps) > 0 {
-		parts := make([]string, len(data.CompletedMaps))
-		for i, m := range data.CompletedMaps {
-			parts[i] = fmt.Sprintf("territory %s, map \"%s\"", m.TerritoryCode, m.MapDescription)
-		}
-		fmt.Fprintf(&sb, "\nCOMPLETED MAPS (100%%): %s\n", strings.Join(parts, ", "))
-	} else {
-		sb.WriteString("\nCOMPLETED MAPS (100%): none\n")
-	}
-
-	userMsg = sb.String()
-	return systemMsg, userMsg
-}
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n-1] + "…"
-}
-
-func statusLabel(status string) string {
-	if status == "not_done" {
-		return "not_done (resets)"
-	}
-	return status
+	return s
 }

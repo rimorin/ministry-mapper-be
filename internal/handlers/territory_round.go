@@ -225,30 +225,48 @@ func HandleCongregationSettingsChange(e *core.RecordEvent) {
 	app := e.App
 	congregationID := e.Record.Id
 	routine.FireAndForget(func() {
-		if triesChanged {
-			var mapIDs []string
-			if err := app.DB().NewQuery("SELECT id FROM maps WHERE congregation = {:id}").
-				Bind(dbx.Params{"id": congregationID}).Column(&mapIDs); err != nil {
-				app.Logger().Error("listing maps for recount failed", "congregation", congregationID, "err", err)
-				return
-			}
-			for _, mapID := range mapIDs {
-				if err := ProcessMapAggregates(mapID, app, false); err != nil {
-					app.Logger().Error("map recount failed", "map", mapID, "err", err)
-				}
-			}
-		}
-
-		var territoryIDs []string
-		if err := app.DB().NewQuery("SELECT id FROM territories WHERE congregation = {:id}").
-			Bind(dbx.Params{"id": congregationID}).Column(&territoryIDs); err != nil {
-			app.Logger().Error("listing territories for recheck failed", "congregation", congregationID, "err", err)
+		if !triesChanged {
+			recheckTerritories(app, congregationID)
 			return
 		}
-		for _, territoryID := range territoryIDs {
-			if err := ProcessTerritoryAggregates(territoryID, app); err != nil {
-				app.Logger().Error("territory recheck failed", "territory", territoryID, "err", err)
-			}
+		if _, err := RecountCongregation(app, congregationID); err != nil {
+			app.Logger().Error("map recount failed", "congregation", congregationID, "err", err)
 		}
 	})
+}
+
+// RecountCongregation recounts every map and territory of the congregation and
+// returns how many maps had stored counts that no longer matched their homes.
+func RecountCongregation(app core.App, congregationID string) (int, error) {
+	var mapIDs []string
+	if err := app.DB().NewQuery("SELECT id FROM maps WHERE congregation = {:id}").
+		Bind(dbx.Params{"id": congregationID}).Column(&mapIDs); err != nil {
+		return 0, err
+	}
+	drifted := 0
+	for _, mapID := range mapIDs {
+		changed, err := recountMap(mapID, app, false)
+		if err != nil {
+			app.Logger().Error("map recount failed", "map", mapID, "err", err)
+		}
+		if changed {
+			drifted++
+		}
+	}
+	recheckTerritories(app, congregationID)
+	return drifted, nil
+}
+
+func recheckTerritories(app core.App, congregationID string) {
+	var territoryIDs []string
+	if err := app.DB().NewQuery("SELECT id FROM territories WHERE congregation = {:id}").
+		Bind(dbx.Params{"id": congregationID}).Column(&territoryIDs); err != nil {
+		app.Logger().Error("listing territories for recheck failed", "congregation", congregationID, "err", err)
+		return
+	}
+	for _, territoryID := range territoryIDs {
+		if err := ProcessTerritoryAggregates(territoryID, app); err != nil {
+			app.Logger().Error("territory recheck failed", "territory", territoryID, "err", err)
+		}
+	}
 }

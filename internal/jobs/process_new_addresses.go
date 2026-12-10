@@ -169,12 +169,7 @@ func ProcessNewAddress(congID string, app core.App, since time.Time) error {
 
 		code, _ := addr.Get("code").(string)
 		floor, _ := addr.Get("floor").(float64)
-		var display string
-		if mapType == "single" {
-			display = code
-		} else {
-			display = fmt.Sprintf("#%.0f - %s", floor, code)
-		}
+		display := unitLabel(mapType, floor, code)
 
 		createdBy, _ := addr.Get("created_by").(string)
 

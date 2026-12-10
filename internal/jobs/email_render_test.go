@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Tests run from the package directory; the binary runs from the repo root.
@@ -23,12 +24,9 @@ func TestRenderEmail_AllTemplates(t *testing.T) {
 		data any
 		want []string
 	}{
-		"report.html": {ReportTemplateData{emailChrome: chrome, FileName: "WN_2026.xlsx", ReportDate: "5 Aug – 4 Sep 2026", Summary: SummaryData{
-			Available: true, Coverage: "339 homes were reached.", NeedsAttention: "W03 has 223 homes with nobody home.", Visits: 612,
-			Activity:    []ActivityItem{{Status: "done", Count: 339}, {Status: "not_home", Count: 251}},
-			StalledMaps: []MapHealthItem{{TerritoryCode: "W17", MapDescription: "903A North Woodlands Drive", NotDone: 318}},
-		}}, []string{"Visits", ">612<", "Reached", ">339<", "What was done", "What needs your attention", "To do", "Map not started", "WN_2026.xlsx"}},
-		"notes.html":                            {NotesTemplateData{emailChrome: chrome, Notes: []notesData{{Publisher: "Sis Tan", Message: "Large dog.", Date: "02 Aug", Address: "Blk 412 #05-12"}}, Summary: OverviewSummary{Available: true, Overview: "One note about a dog."}}, []string{"In short", "One note about a dog.", "Blk 412 #05-12", "Large dog.", "Sis Tan"}},
+		"report.html": {ReportTemplateData{emailChrome: chrome, FileName: "WN_2026.xlsx", Summary: summarize(sampleInputs(), october(), time.Now())},
+			[]string{"Visits", ">7<", "Reached", ">3<", "Summary", "Waiting longest", "To do", "Return visits waiting", "WN_2026.xlsx"}},
+		"notes.html":                            {withChrome(notesEmail(sampleNotes(), "Alpha", singapore, time.Now()), chrome), []string{"Blk 412 Serangoon", "T01", "#5 - 12", "装修", "Sis Tan"}},
 		"messages.html":                         {EmailTemplateData{emailChrome: chrome, Messages: messages, Summary: sampleOverview()}, []string{"In short", "To do", "Blk 149: add units", "149, Woodlands Street 13", "Unit 07-03 is missing."}},
 		"new_addresses.html":                    {NewAddressesTemplateData{emailChrome: chrome, Count: 2, Maps: []newAddressMapGroup{{MapName: "Blk 412", Territory: "T01", Entries: []newAddressEntry{{Display: "#05 - 12", Date: "09:00 AM", CreatedBy: "Sis Tan", StatusLabel: "Done", StatusColor: "22C55E", StatusInk: "FFFFFF", Types: []string{"NH"}, Notes: "Corner unit", HasDetails: true}, {Display: "#05 - 13", Date: "09:01 AM"}}}}}, []string{"2 addresses across 1 map", "Blk 412", "T01", "#05 - 12", "Done", "NH", "Corner unit", "#05 - 13"}},
 		"user_inactive_warning.html":            {inactiveUserTmplData{emailChrome: chrome, UserName: "Ana", LastLogin: "1 May 2026", DeadlineDate: "1 Dec 2026", DaysLeft: 88}, []string{"Hello Ana", "1 May 2026", "1 Dec 2026", "about 88"}},
@@ -70,6 +68,11 @@ func TestRenderEmail_AllTemplates(t *testing.T) {
 			}
 		}
 	}
+}
+
+func withChrome(d NotesTemplateData, c emailChrome) NotesTemplateData {
+	d.emailChrome = c
+	return d
 }
 
 func TestHtmlToText(t *testing.T) {

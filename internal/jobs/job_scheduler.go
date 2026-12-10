@@ -13,7 +13,7 @@ import (
 )
 
 // sharedLDClient and sharedLDContext are initialised once in ConfigureScheduler
-// and reused by IsAISummaryEnabled for on-demand report requests.
+// and reused by IsAISummaryEnabled for the messages email.
 var (
 	ldInitOnce      sync.Once
 	sharedLDClient  *ld.LDClient
@@ -106,7 +106,7 @@ func ConfigureScheduler(app core.App) {
 	// Heavy job: reads all congregation data, builds Excel workbook, sends email
 	// to all administrators.
 	addTask("generateMonthlyReport", "0 18 1 * *", "enable-monthly-report", func() error {
-		GenerateMonthlyReport(app, IsAISummaryEnabled())
+		GenerateMonthlyReport(app)
 		return nil
 	})
 

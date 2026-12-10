@@ -69,7 +69,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 ## Layout and bootstrap
 - PocketBase v0.41.x (`core.App`, `*core.RequestEvent`, `e.Next()` chains). Bootstrap order in `main.go` matters: `RegisterAuthHooks` → `RegisterRoutes` → `RegisterDomainHooks` → `ConfigureScheduler`.
 - Routes: `internal/setup/routes.go`. One handler file per endpoint in `internal/handlers/`. Cron jobs, email and the Excel report in `internal/jobs/`.
-- `internal/llm` holds the shared OpenAI client, strict schemas, grounding checks (`GroundedNumbers`, `GroundedQuotedNames`) and `PlainLanguageRules`. `internal/assistant` is the admin assistant behind `/assistant/ask`: the model only picks query functions (`Tools`) and their filters.
+- `internal/llm` holds the shared OpenAI client, the grounding check `GroundedNumbers` and `PlainLanguageRules`. The report and notes emails are written by code from counted figures, not by the model (`summarize` in `internal/jobs/summary_data.go`, pinned by `testdata/*.golden.txt`); only the messages email has an AI summary. `internal/assistant` is the admin assistant behind `/assistant/ask`: the model only picks query functions (`Tools`) and their filters.
 - `serve` applies pending migrations at startup in every environment. Only `Automigrate`, which generates migration files from admin-UI edits, is limited to `go run`.
 
 ## Auth
@@ -117,7 +117,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - Secrets are runtime env vars set in Coolify, never Dockerfile `ARG`s or build args: built images go to public Docker Hub repos. `APP_ENV` (`production` when unset) names the Sentry environment; outside production, email subjects get a prefix and only `EMAIL_ALLOWLIST` receives mail.
 - PocketBase settings live in the database. `PB_APP_URL` seeds the Application URL only when the database is first created, while jobs and the Apple callback read the env directly. So if auth email links point at the wrong host, check Settings → Application in that environment's dashboard. Google and Apple OAuth are also set per environment there; the Apple client secret lapses after six months.
 - Data is SQLite in `pb_data`; there are no Coolify-managed databases. Litestream (repo `rimorin/ministry-mapper-litestream`, one Coolify app per environment) replicates `data.db` to the Cloudflare R2 bucket `mm-pb-backups`, with daily snapshots. Restoring is this image's job: `docker-entrypoint.sh` restores `data.db` before PocketBase starts when it is missing and `LITESTREAM_REPLICA_URL` is set. Litestream must not restore too: two restores write the same temp file.
-- Services: OpenAI (the assistant), MailerSend for app email plus SMTP for PocketBase's own auth mail, LaunchDarkly (server SDK), Sentry project `ministry-mapper-be` (the front end's is `ministry-mapper-fe`).
+- Services: OpenAI (the assistant and the messages summary), MailerSend for app email plus SMTP for PocketBase's own auth mail, LaunchDarkly (server SDK), Sentry project `ministry-mapper-be` (the front end's is `ministry-mapper-fe`).
 - Look things up instead of guessing: the Coolify MCP (deployments, logs, env key names; every change asks first) and the Sentry MCP. The repo is public, so keep server IPs, tokens and env values out of commits, PRs and docs.
 
 ## Tests and CI
@@ -129,7 +129,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## Conventions
 - Conventional Commits (`fix:`, `feat:`, `chore:`). No AI co-author trailers. Keep messages simple: a subject plus at most one short paragraph.
-- Finish what was asked: when the user asks to build, fix or apply something, or approves a plan, carry it through (implement, run the checks above and `code-review`, then commit and push to the branch in use, a feature branch or `staging`) without asking again. Ask first only for force-pushes, anything on `master`, Coolify or production changes, deleting branches or data, and choices the request leaves open.
+- Finish what was asked: when the user asks to build, fix or apply something, or approves a plan, carry it through (implement, run the checks above and `code-review`, then commit and push to the branch in use, a feature branch or `staging`) without asking again. Run `code-review` at medium on the change's own diff (its commits or files, not the whole branch), once the change is finished. Re-check a fix with the checks above, adding `code-review` at low on the fix's diff only if it changes behaviour. After two review rounds that each bring new findings, stop and report. List findings in older work for the user rather than fixing them in the same loop. Ask first only for force-pushes, anything on `master`, Coolify or production changes, deleting branches or data, and choices the request leaves open.
 - Write it lean the first time (Simplicity First, the comment rule below); `/tidy` is the clean-up pass for finished work.
 - Comments record what the code cannot show — the constraint that forced this shape — not the investigation that found it, and not a restatement of the diff. Explain a thing once: a general rule belongs in this file, not repeated in every file that obeys it.
 - The README is tracked as `readme.md`; on this case-insensitive filesystem `git add README.md` stages nothing.

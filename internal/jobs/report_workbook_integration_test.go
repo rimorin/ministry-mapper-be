@@ -27,7 +27,7 @@ func generateAlphaWorkbook(t *testing.T) (*excelize.File, string) {
 		t.Fatal(err)
 	}
 
-	filename, content, err := generateReportBuffer(app, congregation, RollingDays(OnDemandReportDays))
+	filename, content, err := generateReportBuffer(app, congregation, RollingDays(OnDemandReportDays, singapore))
 	if err != nil {
 		t.Fatal(err)
 	}

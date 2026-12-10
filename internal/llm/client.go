@@ -34,25 +34,6 @@ func New(model openai.ChatModel) *Client {
 	}
 }
 
-// JSONSchema builds a strict Structured Outputs schema from a list of string fields.
-// Strict mode requires every property in "required" and additionalProperties false.
-func JSONSchema(name string, fields ...string) shared.ResponseFormatJSONSchemaJSONSchemaParam {
-	properties := make(map[string]any, len(fields))
-	for _, f := range fields {
-		properties[f] = map[string]any{"type": "string"}
-	}
-	return shared.ResponseFormatJSONSchemaJSONSchemaParam{
-		Name:   name,
-		Strict: openai.Bool(true),
-		Schema: map[string]any{
-			"type":                 "object",
-			"properties":           properties,
-			"required":             fields,
-			"additionalProperties": false,
-		},
-	}
-}
-
 // Complete makes one call and returns the raw JSON content string. The schema is
 // enforced by the API, so callers can unmarshal without a shape check.
 //
