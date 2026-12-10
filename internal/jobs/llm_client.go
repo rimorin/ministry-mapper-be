@@ -52,32 +52,25 @@ const reportModel = openai.ChatModelGPT5_6Terra
 
 // messagesOverviewSchema is the messages email's response shape: an overview and a
 // to-do list. Strict mode has no maxItems, so the prompt caps the list.
-var (
-	messagesOverviewSchema = shared.ResponseFormatJSONSchemaJSONSchemaParam{
-		Name:   "messages_overview",
-		Strict: openai.Bool(true),
-		Schema: map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"overview": map[string]any{"type": "string"},
-				"todo":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-			},
-			"required":             []string{"overview", "todo"},
-			"additionalProperties": false,
+var messagesOverviewSchema = shared.ResponseFormatJSONSchemaJSONSchemaParam{
+	Name:   "messages_overview",
+	Strict: openai.Bool(true),
+	Schema: map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"overview": map[string]any{"type": "string"},
+			"todo":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 		},
-	}
-)
-
-// callLLM makes the API call with the report timeout and returns the raw JSON content.
-func (c *llmClient) callLLM(systemMsg, userMsg string, schema shared.ResponseFormatJSONSchemaJSONSchemaParam) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	return c.Complete(ctx, systemMsg, userMsg, schema)
+		"required":             []string{"overview", "todo"},
+		"additionalProperties": false,
+	},
 }
 
-// generateOverview sends the prompt to the LLM and returns a parsed OverviewLLMResponse.
-func (c *llmClient) generateOverview(systemMsg, userMsg string, schema shared.ResponseFormatJSONSchemaJSONSchemaParam) (OverviewLLMResponse, error) {
-	raw, err := c.callLLM(systemMsg, userMsg, schema)
+// generateOverview asks the model for the messages overview and parses the reply.
+func (c *llmClient) generateOverview(systemMsg, userMsg string) (OverviewLLMResponse, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	raw, err := c.Complete(ctx, systemMsg, userMsg, messagesOverviewSchema)
 	if err != nil {
 		return OverviewLLMResponse{}, err
 	}

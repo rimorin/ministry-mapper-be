@@ -40,7 +40,7 @@ func TestLiveMessagesOverview(t *testing.T) {
 		{MapName: "Blk 412 Serangoon", Publisher: "Sis B", Date: "2026-08-14", Message: "Lift lobby needs a resident card after 8pm."},
 	}, "Sample")
 
-	resp, err := c.generateOverview(sys, user, messagesOverviewSchema)
+	resp, err := c.generateOverview(sys, user)
 	if err != nil {
 		t.Fatalf("generateOverview (messages_overview): %v", err)
 	}

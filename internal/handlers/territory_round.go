@@ -225,63 +225,35 @@ func HandleCongregationSettingsChange(e *core.RecordEvent) {
 	app := e.App
 	congregationID := e.Record.Id
 	routine.FireAndForget(func() {
-		if triesChanged {
-			if _, err := recountMaps(app, congregationID); err != nil {
-				app.Logger().Error("map recount failed", "congregation", congregationID, "err", err)
-				return
-			}
+		if !triesChanged {
+			recheckTerritories(app, congregationID)
+			return
 		}
-		recheckTerritories(app, congregationID)
+		if _, err := RecountCongregation(app, congregationID); err != nil {
+			app.Logger().Error("map recount failed", "congregation", congregationID, "err", err)
+		}
 	})
 }
 
 // RecountCongregation recounts every map and territory of the congregation and
 // returns how many maps had stored counts that no longer matched their homes.
 func RecountCongregation(app core.App, congregationID string) (int, error) {
-	drifted, err := recountMaps(app, congregationID)
-	if err != nil {
-		return 0, err
-	}
-	recheckTerritories(app, congregationID)
-	return drifted, nil
-}
-
-func recountMaps(app core.App, congregationID string) (int, error) {
-	type stored struct {
-		ID         string `db:"id"`
-		Progress   int    `db:"progress"`
-		Aggregates string `db:"aggregates"`
-	}
-	snapshot := func() (map[stored]bool, error) {
-		var rows []stored
-		err := app.DB().NewQuery("SELECT id, progress, COALESCE(aggregates, '') AS aggregates FROM maps WHERE congregation = {:id}").
-			Bind(dbx.Params{"id": congregationID}).All(&rows)
-		set := make(map[stored]bool, len(rows))
-		for _, r := range rows {
-			set[r] = true
-		}
-		return set, err
-	}
-
-	before, err := snapshot()
-	if err != nil {
-		return 0, err
-	}
-	for m := range before {
-		if err := ProcessMapAggregates(m.ID, app, false); err != nil {
-			app.Logger().Error("map recount failed", "map", m.ID, "err", err)
-		}
-	}
-	after, err := snapshot()
-	if err != nil {
+	var mapIDs []string
+	if err := app.DB().NewQuery("SELECT id FROM maps WHERE congregation = {:id}").
+		Bind(dbx.Params{"id": congregationID}).Column(&mapIDs); err != nil {
 		return 0, err
 	}
 	drifted := 0
-	for m := range after {
-		if !before[m] {
+	for _, mapID := range mapIDs {
+		changed, err := recountMap(mapID, app, false)
+		if err != nil {
+			app.Logger().Error("map recount failed", "map", mapID, "err", err)
+		}
+		if changed {
 			drifted++
 		}
 	}
+	recheckTerritories(app, congregationID)
 	return drifted, nil
 }
 

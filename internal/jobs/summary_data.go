@@ -231,7 +231,8 @@ func checkLog(app core.App, congregationID string, rows []logRow, from time.Time
 		ID     string `db:"id"`
 		Status string `db:"status"`
 	}
-	err := app.DB().NewQuery("SELECT id, status FROM addresses WHERE congregation = {:congregation} AND updated >= {:from}").
+	err := app.DB().NewQuery(`SELECT id, status FROM addresses WHERE id IN
+		(SELECT address FROM addresses_log WHERE congregation = {:congregation} AND created >= {:from})`).
 		Bind(dbx.Params{"congregation": congregationID, "from": dbTime(from)}).All(&current)
 	if err != nil {
 		return fmt.Errorf("query current statuses: %w", err)
