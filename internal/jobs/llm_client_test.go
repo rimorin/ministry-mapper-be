@@ -12,7 +12,7 @@ import (
 
 // gpt-5.6 rejects any temperature but 1 with a 400, so the request must not carry it.
 func TestChatParams_OmitTemperature(t *testing.T) {
-	body := marshalParams(t, territoryReportSchema)
+	body := marshalParams(t, messagesOverviewSchema)
 
 	if _, ok := body["temperature"]; ok {
 		t.Error("temperature must not be sent — gpt-5.6 rejects any value but 1")
@@ -26,14 +26,10 @@ func TestChatParams_OmitTemperature(t *testing.T) {
 // extras are forbidden.
 func TestResponseSchemas_Strict(t *testing.T) {
 	cases := map[string][]string{
-		"territory_report":  {"coverage", "needs_attention"},
-		"overview_only":     {"overview"},
 		"messages_overview": {"overview", "todo"},
 	}
 
-	for _, sc := range []shared.ResponseFormatJSONSchemaJSONSchemaParam{
-		territoryReportSchema, overviewOnlySchema, messagesOverviewSchema,
-	} {
+	for _, sc := range []shared.ResponseFormatJSONSchemaJSONSchemaParam{messagesOverviewSchema} {
 		body := marshalParams(t, sc)
 		schema := body["response_format"].(map[string]any)["json_schema"].(map[string]any)
 
@@ -74,7 +70,6 @@ func TestResponseSchemas_MatchStructTags(t *testing.T) {
 		schema shared.ResponseFormatJSONSchemaJSONSchemaParam
 		target any
 	}{
-		{territoryReportSchema, &LLMResponse{}},
 		{messagesOverviewSchema, &OverviewLLMResponse{}},
 	} {
 		body := marshalParams(t, tc.schema)

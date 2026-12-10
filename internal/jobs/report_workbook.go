@@ -288,10 +288,16 @@ func humanDuration(since time.Time) string {
 }
 
 func pluralize(count int, unit string) string {
-	if count == 1 {
-		return fmt.Sprintf("%d %s", count, unit)
+	switch {
+	case count == 1:
+	case strings.HasSuffix(unit, "s"):
+		unit += "es"
+	case strings.HasSuffix(unit, "y") && !strings.ContainsAny(unit[len(unit)-2:len(unit)-1], "aeiou"):
+		unit = unit[:len(unit)-1] + "ies"
+	default:
+		unit += "s"
 	}
-	return fmt.Sprintf("%d %ss", count, unit)
+	return thousands(count) + " " + unit
 }
 
 func cellRef(col, row int) string {

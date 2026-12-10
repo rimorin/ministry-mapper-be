@@ -1,88 +1,115 @@
 package jobs
 
 import (
+	"flag"
+	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
-func renderReportEmail(t *testing.T, summary SummaryData) string {
-	t.Helper()
-	html, _, err := renderEmail("report.html", ReportTemplateData{
-		emailChrome: reportChrome("Alpha", RollingDays(OnDemandReportDays), summary),
-		ReportDate:  "August 2026", FileName: "ALPHA.xlsx", Summary: summary,
-	})
+var update = flag.Bool("update", false, "rewrite the golden email files in testdata")
+
+func sampleNotes() []noteRow {
+	return []noteRow{
+		{Map: "m1", MapName: "Blk 412 Serangoon", MapType: "multi", Territory: "T01", Floor: 5, Code: "12", Notes: "renovation", Author: "Sis Tan", Updated: "2026-11-04 11:10:00.000Z"},
+		{Map: "m1", MapName: "Blk 412 Serangoon", MapType: "multi", Territory: "T01", Floor: 9, Code: "21", Notes: "装修", Updated: "2026-11-04 11:15:00.000Z"},
+		{Map: "m2", MapName: "Jalan Kayu", MapType: "single", Territory: "T02", Code: "18", Notes: "Large dog, call from the gate.", Author: "Bro Lim", Updated: "2026-11-04 11:31:00.000Z"},
+	}
+}
+
+// The rendered text of both emails is pinned in testdata, so any change to their
+// wording or figures shows up in review. Run with -update after an intended change.
+func TestEmails_Golden(t *testing.T) {
+	asOf := time.Date(2026, 11, 2, 2, 0, 0, 0, singapore)
+	summary := summarize(sampleInputs(), october(), asOf)
+	cases := map[string]struct {
+		template string
+		data     any
+		subject  string
+	}{
+		"report": {"report.html", ReportTemplateData{
+			emailChrome: reportChrome("Alpha", october(), summary),
+			FileName:    "ALPHA_11_26.xlsx",
+			Summary:     summary,
+		}, reportSubject("Alpha", october(), summary)},
+		"notes": {"notes.html", notesEmail(sampleNotes(), "Alpha", singapore, asOf), "Alpha: 3 new notes"},
+	}
+	for name, tc := range cases {
+		_, text, err := renderEmail(tc.template, tc.data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := "Subject: " + tc.subject + "\n\n" + text + "\n"
+		path := "testdata/" + name + ".golden.txt"
+		if *update {
+			if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		want, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("%v (run with -update to create it)", err)
+		}
+		if got != string(want) {
+			t.Errorf("%s email changed; run go test -run TestEmails_Golden -update and review the diff.\ngot:\n%s", name, got)
+		}
+	}
+}
+
+func TestReportEmail_NothingToDo(t *testing.T) {
+	html, _, err := renderEmail("report.html", ReportTemplateData{Summary: summarize(reportInputs{}, october(), time.Now())})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return html
-}
-
-// The figures come from the database, so they must render whether or not the
-// AI narrative is available.
-func TestReportEmail_StatsRenderWithoutNarrative(t *testing.T) {
-	body := renderReportEmail(t, SummaryData{
-		Available: false,
-		Visits:    6,
-		Activity:  []ActivityItem{{Status: "done", Count: 2}, {Status: "not_home", Count: 4}},
-	})
-	for _, want := range []string{">6<", "Visits", ">2<", "Reached", ">4<", "Nobody home", "is attached"} {
-		if !strings.Contains(body, want) {
+	for _, want := range []string{"No visits recorded.", "Nothing needs a decision."} {
+		if !strings.Contains(html, want) {
 			t.Errorf("email missing %q", want)
 		}
 	}
-	if strings.Contains(body, "What was done") {
-		t.Error("narrative block rendered without an AI summary")
-	}
-}
-
-func TestReportEmail_NarrativeRendersWhenAvailable(t *testing.T) {
-	body := renderReportEmail(t, SummaryData{
-		Available: true, Coverage: "Publishers reached 142 households.", NeedsAttention: "Nothing to act on.",
-		Visits: 6, Activity: []ActivityItem{{Status: "done", Count: 2}},
-	})
-	for _, want := range []string{"What was done", "What needs your attention", "Publishers reached 142 households.", "Nothing to act on.", "Visits"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("email missing %q", want)
+	for _, unwanted := range []string{"Waiting longest</p>", "Visits</p>", "more."} {
+		if strings.Contains(html, unwanted) {
+			t.Errorf("empty report shows %q", unwanted)
 		}
 	}
 }
 
-func TestReportEmail_ActionItemsRenderWithoutNarrative(t *testing.T) {
-	body := renderReportEmail(t, SummaryData{
-		Activity:    []ActivityItem{{Status: "done", Count: 2}},
-		StalledMaps: []MapHealthItem{{TerritoryCode: "W17", MapDescription: "<b>903A</b> North Woodlands Drive", NotDone: 318}},
-	})
-	for _, want := range []string{"To do", "Map not started", "&lt;b&gt;903A&lt;/b&gt; North Woodlands Drive", "318 homes, none visited yet"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("email missing %q", want)
-		}
+func TestReportEmail_Held(t *testing.T) {
+	held := SummaryData{Held: true}
+	html, _, err := renderEmail("report.html", ReportTemplateData{FileName: "A.xlsx", Summary: held})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if strings.Contains(body, "<b>903A</b>") {
-		t.Error("map names must be HTML-escaped in the checklist")
+	if !strings.Contains(html, "leaves out its figures") || !strings.Contains(html, "A.xlsx") || strings.Contains(html, "To do</p>") {
+		t.Error("a held report shows the note and the workbook, and no figures")
 	}
-	if strings.Contains(renderReportEmail(t, SummaryData{}), "To do") {
-		t.Error("checklist rendered with no action items")
-	}
-}
-
-func TestReportSubjectAndPreheader(t *testing.T) {
-	period := RollingDays(OnDemandReportDays)
-	withVisits := SummaryData{Visits: 612, HouseholdsReached: 339, StalledMaps: []MapHealthItem{{TerritoryCode: "W17", NotDone: 1}}}
-	if got := reportSubject("Woodlands North", period, withVisits); got != "Woodlands North: 339 homes reached, 1 thing to do" {
+	if got := reportSubject("Alpha", october(), held); got != "Alpha: October 2026 report, figures held back" {
 		t.Errorf("subject = %q", got)
 	}
-	chrome := reportChrome("Woodlands North", period, withVisits)
-	if chrome.Preheader != "339 homes reached, 1 thing to do." {
-		t.Errorf("preheader = %q", chrome.Preheader)
+}
+
+func TestReportEmail_EscapesMapNames(t *testing.T) {
+	in := reportInputs{dnc: []dncMap{{TerritoryCode: "W17", Description: "<b>903A</b>", DNC: 9}}}
+	html, _, err := renderEmail("report.html", ReportTemplateData{Summary: summarize(in, october(), time.Now())})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if chrome.ButtonURL != "" {
-		t.Error("the report carries its action as the attachment; no button")
+	if strings.Contains(html, "<b>903A</b>") || !strings.Contains(html, "&lt;b&gt;903A&lt;/b&gt;") {
+		t.Error("map names must be HTML-escaped in the to-do list")
 	}
-	quiet := reportSubject("Woodlands North", period, SummaryData{})
-	if !strings.HasPrefix(quiet, "Activity report for Woodlands North, ") {
-		t.Errorf("fallback subject = %q", quiet)
+}
+
+func TestReportSubject(t *testing.T) {
+	quiet := SummaryData{}
+	if got := reportSubject("Woodlands North", october(), quiet); got != "Woodlands North: October 2026 report, no visits recorded" {
+		t.Errorf("subject = %q", got)
 	}
-	if got := todoPhrase(0); got != "nothing to do" {
-		t.Errorf("todoPhrase(0) = %q", got)
+	busy := SummaryData{Visits: 3000, Reached: 1937}
+	if got := reportSubject("Woodlands North", RollingDays(30, singapore), busy); got != "Woodlands North: activity report, 1,937 homes reached" {
+		t.Errorf("subject = %q", got)
+	}
+	if got := reportChrome("Woodlands North", october(), SummaryData{Visits: 1, Reached: 1, More: 2, Todo: make([]ActionItem, 5)}).Preheader; got != "1 home reached, 7 things to do." {
+		t.Errorf("preheader = %q", got)
 	}
 }

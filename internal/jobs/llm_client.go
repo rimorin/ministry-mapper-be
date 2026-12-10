@@ -13,14 +13,14 @@ import (
 	"github.com/openai/openai-go/v3/shared"
 )
 
-// OverviewLLMResponse holds the parsed JSON output from the AI model for the notes
-// and messages emails. Todo is filled only by the messages shape.
+// OverviewLLMResponse holds the parsed JSON output from the AI model for the
+// messages email.
 type OverviewLLMResponse struct {
 	Overview string   `json:"overview"`
 	Todo     []string `json:"todo"`
 }
 
-// OverviewSummary is the template-ready AI overview for those emails.
+// OverviewSummary is the template-ready AI overview for the messages email.
 // Available is set true only after a successful, grounded LLM call.
 type OverviewSummary struct {
 	Available bool
@@ -43,20 +43,16 @@ func newLLMClient() *llmClient {
 	return &llmClient{c}
 }
 
-// reportModel is the model used for every congregation narrative. gpt-5.6-terra is
-// picked for instruction adherence, not reasoning: BuildPrompt hands it every figure
-// pre-counted, so following the writing rules is all that is left.
+// reportModel is the model used for the messages overview. gpt-5.6-terra is
+// picked for instruction adherence, not reasoning.
 //
 // reasoning_effort is left at its default; observed usage is 0 reasoning tokens on
 // this prompt, so there is nothing to tune down.
 const reportModel = openai.ChatModelGPT5_6Terra
 
-// One schema per response shape, so a caller can never receive a field its prompt did
-// not ask for — the notes prompt asks for "exactly one field". The
-// messages shape adds a to-do list; strict mode has no maxItems, so the prompt caps it.
+// messagesOverviewSchema is the messages email's response shape: an overview and a
+// to-do list. Strict mode has no maxItems, so the prompt caps the list.
 var (
-	territoryReportSchema  = llm.JSONSchema("territory_report", "coverage", "needs_attention")
-	overviewOnlySchema     = llm.JSONSchema("overview_only", "overview")
 	messagesOverviewSchema = shared.ResponseFormatJSONSchemaJSONSchemaParam{
 		Name:   "messages_overview",
 		Strict: openai.Bool(true),
@@ -79,25 +75,7 @@ func (c *llmClient) callLLM(systemMsg, userMsg string, schema shared.ResponseFor
 	return c.Complete(ctx, systemMsg, userMsg, schema)
 }
 
-// generateSummary sends the prompt to the LLM and returns a parsed LLMResponse
-// for the monthly territory report.
-func (c *llmClient) generateSummary(systemMsg, userMsg string) (LLMResponse, error) {
-	raw, err := c.callLLM(systemMsg, userMsg, territoryReportSchema)
-	if err != nil {
-		return LLMResponse{}, err
-	}
-
-	var result LLMResponse
-	if err := json.Unmarshal([]byte(raw), &result); err != nil {
-		log.Printf("AI summary: failed to parse JSON response: %v", err)
-		return LLMResponse{}, fmt.Errorf("parse LLM response: %w", err)
-	}
-
-	return result, nil
-}
-
-// generateOverview sends the prompt to the LLM and returns a parsed OverviewLLMResponse
-// for notes and messages emails.
+// generateOverview sends the prompt to the LLM and returns a parsed OverviewLLMResponse.
 func (c *llmClient) generateOverview(systemMsg, userMsg string, schema shared.ResponseFormatJSONSchemaJSONSchemaParam) (OverviewLLMResponse, error) {
 	raw, err := c.callLLM(systemMsg, userMsg, schema)
 	if err != nil {

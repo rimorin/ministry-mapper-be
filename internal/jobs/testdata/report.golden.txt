@@ -1,0 +1,55 @@
+Subject: Alpha: October 2026 report, 3 homes reached
+
+Ministry Mapper   Monthly report
+
+Alpha
+
+October 2026
+
+Visits
+
+7
+
+Reached
+
+3
+
+Nobody home
+
+2
+
+Do not call
+
+1
+
+Summary
+
+3 homes reached in 3 territories (September 2026: 1 in 1).
+
+Finished: T01.
+
+Most homes reached: T01 (1), T03 (1).
+
+Waiting longest
+
+3 territories had no visits for 3 months or more.
+
+No visits since records began in March 2026: T09
+
+Last visit in May 2026: T08
+
+Last visit in July 2026: T07
+
+To do
+
+Nobody home after all tries. T05: 20 homes had nobody home on every try. Decide whether to reset them, mark them invalid, or plan a special visit.
+
+Return visits waiting. T05: 12 homes waiting for a return visit. Nobody has visited T05 since 3 Sep 2026.
+
+Many do-not-call homes. T02, map "Blk 77 Yishun": 18 homes asked not to be called again.
+
+The full workbook is attached: ALPHA_11_26.xlsx. It opens on a Summary sheet with every territory linked.
+
+Reached counts each home once. Visits count every visit recorded, except changes undone within 10 minutes. Waiting longest and To do are as of 2 Nov 2026. Dates use Asia/Singapore time.
+
+Sent to administrators of Alpha. Reply to this email if a figure looks wrong.

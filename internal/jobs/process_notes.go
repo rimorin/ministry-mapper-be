@@ -3,206 +3,141 @@ package jobs
 import (
 	"fmt"
 	"log"
-	"strings"
 	"time"
 
-	"ministry-mapper/internal/llm"
-
 	"ganigeorgiev.com/pocketbase/dbx"
-	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
-type notesData struct {
-	Publisher string
+type noteEntry struct {
+	Unit      string
 	Message   string
-	Date      string
-	Address   string
+	Time      string
+	Publisher string
 }
+
+type noteMapGroup struct {
+	MapName   string
+	Territory string
+	Notes     []noteEntry
+}
+
 type NotesTemplateData struct {
 	emailChrome
-	Notes   []notesData
-	Summary OverviewSummary
+	Maps []noteMapGroup
 }
 
-// BuildNotesPrompt constructs the system and user messages for the notes AI overview.
-func BuildNotesPrompt(notes []notesData, congregationName string) (systemMsg, userMsg string) {
-	systemMsg = `You write a short summary for congregation administrators of the property notes
-below, left by publishers in the house-to-house ministry. Notes describe things like dogs,
-gates, intercoms, parking, renovations and empty units. The full list is shown under your
-text, so say what stands out; do not repeat every note.
-
-Return JSON with exactly one field: "overview" (at most 2 sentences).
-
-` + llm.PlainLanguageRules
-
-	var sb strings.Builder
-	sb.WriteString("Recent property notes for " + congregationName + " congregation:\n\n")
-	for _, n := range notes {
-		sb.WriteString("Address: " + n.Address + "\n")
-		sb.WriteString("Date: " + n.Date + "\n")
-		sb.WriteString("Note: " + n.Message + "\n\n")
+// unitLabel is how an address reads in an email: the unit on a floor of a
+// building, or the house number of a single-storey map.
+func unitLabel(mapType string, floor float64, code string) string {
+	if mapType == "single" {
+		return code
 	}
-	userMsg = sb.String()
-	return
+	return fmt.Sprintf("#%.0f - %s", floor, code)
 }
 
-// generateNotesAISummary builds an OverviewSummary from the notes list.
-// Returns an empty OverviewSummary (Available=false) if AI is disabled or the call fails.
-func generateNotesAISummary(notes []notesData, congregationName string) OverviewSummary {
-	if len(notes) < overviewMinItems {
-		return OverviewSummary{}
-	}
-	client := newLLMClient()
-	if client == nil {
-		log.Printf("AI overview skipped for notes (%s): OPENAI_API_KEY not set", congregationName)
-		return OverviewSummary{}
-	}
+type noteRow struct {
+	Map       string  `db:"map"`
+	MapName   string  `db:"map_name"`
+	MapType   string  `db:"map_type"`
+	Territory string  `db:"territory"`
+	Floor     float64 `db:"floor"`
+	Code      string  `db:"code"`
+	Notes     string  `db:"notes"`
+	Author    string  `db:"author"`
+	Updated   string  `db:"updated"`
+}
 
-	systemMsg, userMsg := BuildNotesPrompt(notes, congregationName)
-	resp, err := client.generateOverview(systemMsg, userMsg, overviewOnlySchema)
-	if err != nil {
-		log.Printf("AI overview: LLM call failed for notes (%s): %v", congregationName, err)
-		return OverviewSummary{}
+// notesEmail groups the notes, already in map and unit order, under their maps.
+func notesEmail(rows []noteRow, congregationName string, loc *time.Location, now time.Time) NotesTemplateData {
+	var data NotesTemplateData
+	for i, r := range rows {
+		if i == 0 || rows[i-1].Map != r.Map {
+			data.Maps = append(data.Maps, noteMapGroup{MapName: r.MapName, Territory: r.Territory})
+		}
+		group := &data.Maps[len(data.Maps)-1]
+		group.Notes = append(group.Notes, noteEntry{
+			Unit:      unitLabel(r.MapType, r.Floor, r.Code),
+			Message:   r.Notes,
+			Time:      localDate(r.Updated, loc, "03:04 PM"),
+			Publisher: r.Author,
+		})
 	}
-	if err := llm.GroundedNumbers(userMsg, resp.Overview); err != nil {
-		log.Printf("AI overview dropped for notes (%s): %v", congregationName, err)
-		return OverviewSummary{}
+	notes, maps := pluralize(len(rows), "note"), pluralize(len(data.Maps), "map")
+	data.emailChrome = emailChrome{
+		Preheader: fmt.Sprintf("%s on %s.", notes, maps),
+		Kicker:    congregationName,
+		Title:     "New notes from the field",
+		Subtitle:  fmt.Sprintf("%s on %s · %s", notes, maps, now.In(loc).Format("2 Jan 2006")),
+		Footer:    fmt.Sprintf("Sent to administrators of %s when publishers update notes on their maps.", congregationName),
 	}
-
-	return OverviewSummary{
-		Available: true,
-		Overview:  resp.Overview,
-	}
+	return data
 }
 
 type CongregationData struct {
 	ID string `db:"congregation"`
 }
 
-func ProcessNote(congID string, app core.App, timeBuffer time.Duration) error {
-	log.Printf("Processing notes for congregation: %s", congID)
-
-	if congID == "" {
-		return apis.NewBadRequestError("Cong ID is required", nil)
-	}
-
+// ProcessNote emails the congregation's administrators the notes updated since
+// since, word for word, grouped by map and in unit order.
+func ProcessNote(congID string, app core.App, since time.Time) error {
 	congRecord, err := app.FindRecordById("congregations", congID)
 	if err != nil {
-		log.Println("Error finding congregation:", err)
 		return err
 	}
 
-	notes, err := app.FindRecordsByFilter("addresses", "congregation = {:congregation} && last_notes_updated > {:created} && notes != NULL && notes != ''", "last_notes_updated", 0, 0, dbx.Params{"congregation": congID, "created": time.Now().UTC().Add(timeBuffer)})
+	var rows []noteRow
+	err = app.DB().NewQuery(`
+		SELECT a.map, COALESCE(NULLIF(m.description, ''), m.code) AS map_name, m.type AS map_type,
+		       COALESCE(t.code, '') AS territory, a.floor, a.code, a.notes,
+		       COALESCE(a.last_notes_updated_by, '') AS author, a.last_notes_updated AS updated
+		FROM addresses a
+		JOIN maps m ON m.id = a.map
+		LEFT JOIN territories t ON t.id = a.territory
+		WHERE a.congregation = {:congregation} AND a.last_notes_updated > {:since} AND TRIM(a.notes) != ''
+		ORDER BY t.code, map_name, a.map, a.floor, a.sequence, a.code
+	`).Bind(dbx.Params{"congregation": congID, "since": dbTime(since)}).All(&rows)
 	if err != nil {
-		log.Println("Error finding notes by filter:", err)
 		return err
 	}
-
-	app.ExpandRecords(notes, []string{"map"}, nil)
-
-	if len(notes) == 0 {
-		log.Println("No notes found")
+	if len(rows) == 0 {
 		return nil
 	}
 
 	recipients, err := fetchCongregationRecipients(app, congID)
 	if err != nil {
-		log.Println("Error fetching recipients:", err)
 		return err
 	}
-
 	if len(recipients) == 0 {
-		log.Println("No recipients found")
+		log.Printf("No recipients for notes in congregation %s", congID)
 		return nil
-	}
-	log.Printf("Processing %d recipients\n", len(recipients))
-
-	emailData := NotesTemplateData{
-		Notes: make([]notesData, 0),
-	}
-
-	location := loadCongregationLocation(congRecord)
-
-	for _, note := range notes {
-		noteText := note.Get("notes").(string)
-		if len(noteText) == 0 || strings.TrimSpace(noteText) == "" {
-			continue
-		}
-		mapData := note.ExpandedOne("map")
-		mapName := mapData.Get("description").(string)
-		mapType := mapData.Get("type").(string)
-		addressName := mapName + " # " + fmt.Sprintf("%.0f", note.Get("floor").(float64)) + " - " + note.Get("code").(string)
-		if mapType == "single" {
-			addressName = note.Get("code").(string) + " " + mapName
-		}
-
-		notesData := notesData{
-			Address:   addressName,
-			Publisher: note.Get("last_notes_updated_by").(string),
-			Message:   noteText,
-			Date:      note.GetDateTime("last_notes_updated").Time().In(location).Format("03:04 PM, 02 Jan 2006"),
-		}
-		emailData.Notes = append(emailData.Notes, notesData)
 	}
 
 	congregationName, _ := congRecord.Get("name").(string)
-	if IsAISummaryEnabled() {
-		emailData.Summary = generateNotesAISummary(emailData.Notes, congregationName)
-	}
-
-	count := len(emailData.Notes)
-	emailData.emailChrome = emailChrome{
-		Preheader: fmt.Sprintf("%s across your maps.", pluralize(count, "note")),
-		Kicker:    congregationName,
-		Title:     "New notes from the field",
-		Subtitle:  fmt.Sprintf("%s updated · %s", pluralize(count, "note"), time.Now().In(location).Format("2 Jan 2006")),
-		Footer:    fmt.Sprintf("Sent to administrators of %s when publishers update notes on their maps.", congregationName),
-	}
-	htmlBody, textBody, err := renderEmail("notes.html", emailData)
+	data := notesEmail(rows, congregationName, loadCongregationLocation(congRecord), time.Now())
+	htmlBody, textBody, err := renderEmail("notes.html", data)
 	if err != nil {
-		log.Println("Error rendering notes email:", err)
 		return err
 	}
-
-	subject := fmt.Sprintf("%s: %s updated", congregationName, pluralize(count, "note"))
-	if err := sendHTMLEmail(recipients, subject, htmlBody, textBody); err != nil {
-		log.Println("Error sending email:", err)
-		return err
-	}
-	log.Println("Email sent successfully")
-	return nil
+	return sendHTMLEmail(recipients, fmt.Sprintf("%s: %s", congregationName, pluralize(len(rows), "new note")), htmlBody, textBody)
 }
 
 // ProcessNotes emails administrators a digest of notes updated within the last
-// timeIntervalMinutes, grouped per congregation.
+// timeIntervalMinutes, one email per congregation.
 func ProcessNotes(app core.App, timeIntervalMinutes int) error {
-	log.Println("Starting notes processing")
+	since := time.Now().Add(-time.Duration(timeIntervalMinutes) * time.Minute)
 
 	congregations := []CongregationData{}
-
-	timeBuffer := time.Duration(-timeIntervalMinutes) * time.Minute
-
-	err := app.DB().NewQuery("SELECT DISTINCT congregation FROM addresses WHERE last_notes_updated > {:created} and notes IS NOT NULL and notes != ''").Bind(dbx.Params{"created": time.Now().UTC().Add(timeBuffer)}).All(&congregations)
+	err := app.DB().NewQuery("SELECT DISTINCT congregation FROM addresses WHERE last_notes_updated > {:since} AND TRIM(notes) != ''").
+		Bind(dbx.Params{"since": dbTime(since)}).All(&congregations)
 	if err != nil {
-		log.Println("Error fetching congregations:", err)
 		return err
 	}
 
-	if len(congregations) == 0 {
-		log.Println("Completed: No congregations with recent notes found")
-		return nil
-	}
-
-	log.Printf("Processing %d congregation\n", len(congregations))
-
-	for _, m := range congregations {
-		err := ProcessNote(m.ID, app, timeBuffer)
-		if err != nil {
-			log.Printf("Error processing congregation ID %s: %v\n", m.ID, err)
+	for _, c := range congregations {
+		if err := ProcessNote(c.ID, app, since); err != nil {
+			log.Printf("Error processing notes for congregation %s: %v", c.ID, err)
 		}
 	}
-
-	log.Println("notes processing completed")
 	return nil
 }

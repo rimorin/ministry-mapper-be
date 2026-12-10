@@ -1,67 +1,57 @@
 {{define "content"}}
-{{if .Summary.Activity}}
+{{with .Summary.Tiles}}
 <tr>
   <td class="em-pad" style="padding:20px 32px 4px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+      {{range $i, $t := .}}{{if $i}}<td class="em-tile-sep" width="8"></td>{{end}}
       <td class="em-tile" width="25%" valign="top" style="background-color:#f4f5f7;border-radius:6px;padding:12px 14px;">
-        <p class="em-muted" style="margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6b7280;">Visits</p>
-        <p style="margin:4px 0 0;font-size:26px;line-height:1.1;font-weight:600;color:#1f2937;">{{.Summary.Visits}}</p>
-      </td>
-      <td class="em-tile-sep" width="8"></td>
-      <td class="em-tile" width="25%" valign="top" style="background-color:#f4f5f7;border-radius:6px;padding:12px 14px;">
-        <p class="em-muted" style="margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6b7280;">Reached</p>
-        <p style="margin:4px 0 0;font-size:26px;line-height:1.1;font-weight:600;color:#16a34a;">{{.Summary.Count "done"}}</p>
-      </td>
-      <td class="em-tile-sep" width="8"></td>
-      <td class="em-tile" width="25%" valign="top" style="background-color:#f4f5f7;border-radius:6px;padding:12px 14px;">
-        <p class="em-muted" style="margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6b7280;">Nobody home</p>
-        <p style="margin:4px 0 0;font-size:26px;line-height:1.1;font-weight:600;color:#d97706;">{{.Summary.Count "not_home"}}</p>
-      </td>
-      <td class="em-tile-sep" width="8"></td>
-      <td class="em-tile" width="25%" valign="top" style="background-color:#f4f5f7;border-radius:6px;padding:12px 14px;">
-        <p class="em-muted" style="margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6b7280;">Do not call</p>
-        <p style="margin:4px 0 0;font-size:26px;line-height:1.1;font-weight:600;color:#dc2626;">{{.Summary.Count "do_not_call"}}</p>
-      </td>
+        <p class="em-muted" style="margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6b7280;">{{$t.Label}}</p>
+        <p style="margin:4px 0 0;font-size:26px;line-height:1.1;font-weight:600;color:#{{$t.Color}};">{{$t.Value}}</p>
+      </td>{{end}}
     </tr></table>
   </td>
 </tr>
 {{end}}
-{{if .Summary.Available}}
+{{if .Summary.Held}}
 <tr>
   <td class="em-pad" style="padding:24px 32px 0;">
-    {{template "label" "What was done"}}
-    <p style="margin:0;font-size:16px;line-height:1.55;color:#1f2937;">{{.Summary.Coverage}}</p>
-  </td>
-</tr>
-<tr>
-  <td class="em-pad" style="padding:20px 32px 0;">
-    {{template "label" "What needs your attention"}}
-    <p style="margin:0;font-size:16px;line-height:1.55;color:#1f2937;">{{.Summary.NeedsAttention}}</p>
+    <p style="margin:0;font-size:16px;line-height:1.5;color:#1f2937;">This email leaves out its figures because the activity record looks incomplete, so they could be wrong. We have been alerted. The workbook is not affected.</p>
   </td>
 </tr>
 {{else}}
 <tr>
-  <td class="em-pad" style="padding:16px 32px 0;">
-    <p style="margin:0;font-size:16px;line-height:1.55;color:#1f2937;">Your activity report for {{.ReportDate}} is attached. Open the Excel file for the full details.</p>
+  <td class="em-pad" style="padding:24px 32px 0;">
+    {{template "label" "Summary"}}
+    {{range .Summary.Lines}}<p style="margin:0 0 6px;font-size:16px;line-height:1.5;color:#1f2937;">{{.}}</p>{{end}}
+  </td>
+</tr>
+{{with .Summary.Waiting}}
+<tr>
+  <td class="em-pad" style="padding:20px 32px 0;">
+    {{template "label" "Waiting longest"}}
+    <p style="margin:0 0 6px;font-size:16px;line-height:1.5;color:#1f2937;">{{.}}</p>
+    {{range $.Summary.WaitingLines}}<p style="margin:0 0 4px;font-size:15px;line-height:1.5;color:#1f2937;">{{.}}</p>{{end}}
   </td>
 </tr>
 {{end}}
-{{with .Summary.ActionItems}}
 <tr>
-  <td class="em-pad" style="padding:24px 32px 0;">
+  <td class="em-pad" style="padding:20px 32px 0;">
     {{template "label" "To do"}}
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+    {{with .Summary.Todo}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
       {{range .}}<tr>
         <td class="em-line" width="14" valign="top" style="padding:12px 0;border-top:1px solid #e5e7eb;"><span style="display:inline-block;width:10px;height:10px;border-radius:5px;background-color:#{{.Color}};margin-top:6px;"></span></td>
         <td class="em-line" valign="top" style="padding:12px 0 12px 10px;border-top:1px solid #e5e7eb;font-size:15px;line-height:1.5;color:#1f2937;"><span class="em-strong" style="font-weight:600;">{{.Category}}.</span> {{.Text}}</td>
       </tr>{{end}}
     </table>
+    {{if $.Summary.More}}<p class="em-muted" style="margin:4px 0 0;font-size:14px;line-height:1.5;color:#6b7280;">and {{$.Summary.More}} more.</p>{{end}}
+    {{else}}<p style="margin:0;font-size:16px;line-height:1.5;color:#1f2937;">Nothing needs a decision.</p>{{end}}
   </td>
 </tr>
 {{end}}
 <tr>
   <td class="em-pad" style="padding:24px 32px 20px;">
-    <p class="em-muted" style="margin:0;font-size:14px;line-height:1.5;color:#6b7280;">The full workbook is attached: <span class="em-strong" style="color:#1f2937;">{{.FileName}}</span>. It opens on a Summary sheet with every territory linked.</p>
+    <p class="em-muted" style="margin:0 0 8px;font-size:14px;line-height:1.5;color:#6b7280;">The full workbook is attached: <span class="em-strong" style="color:#1f2937;">{{.FileName}}</span>. It opens on a Summary sheet with every territory linked.</p>
+    {{with .Summary.HowWeCount}}<p class="em-muted" style="margin:0;font-size:12px;line-height:1.5;color:#6b7280;">{{.}}</p>{{end}}
   </td>
 </tr>
 {{end}}

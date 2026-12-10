@@ -25,7 +25,7 @@ Stores territories, enforces who may see and change them, and runs the scheduled
 | 📍 **Quicklink** | Picks the next map for a conductor by workload, distance and work left |
 | 📈 **Live progress** | Recalculates a map's and its territory's progress on every address change; clients get it over realtime (SSE) |
 | 📧 **Emails** | Digests of messages, notes and new addresses through MailerSend, and a notice when a link is given to an account |
-| 📑 **Reports** | Monthly and on-demand Excel reports, with an optional OpenAI summary |
+| 📑 **Reports** | Monthly and on-demand Excel reports, with the month's figures and to-do list in the email |
 | 🤖 **Assistant** | Answers staff questions about their congregation and prepares changes for them to confirm |
 | 👤 **Account lifecycle** | Warns, then disables, accounts that stay inactive or never get a role |
 | 🔍 **Monitoring** | Sentry for errors, job panics and a daily database integrity check; PocketBase's `GET /api/health` for uptime checks |
@@ -48,7 +48,7 @@ flowchart LR
 
     subgraph Ext["External services"]
         Mail["MailerSend<br/>emails"]
-        AI["OpenAI<br/>summaries, assistant"]
+        AI["OpenAI<br/>messages summary, assistant"]
         LD["LaunchDarkly<br/>job flags"]
         Sentry["Sentry<br/>errors"]
     end
@@ -127,7 +127,7 @@ When `LITESTREAM_REPLICA_URL` is set and `pb_data/data.db` is missing, the conta
 | `LAUNCHDARKLY_SDK_KEY`, `LAUNCHDARKLY_CONTEXT_KEY` | Feature flags | |
 | `SENTRY_DSN` | Error tracking | |
 | `VAPID_PRIVATE_KEY` | Signing key for push notifications; generate with `./ministry-mapper vapid-keys`. Without it the app offers no notifications | |
-| `OPENAI_API_KEY` | Report summaries and the assistant | |
+| `OPENAI_API_KEY` | The messages email summary and the assistant | |
 | `ASSISTANT_ENABLED` | Turns the assistant on when LaunchDarkly is not set up; with LaunchDarkly, the `enable-admin-assistant` flag decides per congregation | `false` |
 | `LITESTREAM_REPLICA_URL` | Docker only: the backup to restore from, e.g. `s3://bucket/path?endpoint=https://<account>.r2.cloudflarestorage.com&region=auto` | |
 | `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | Key for that backup | |
