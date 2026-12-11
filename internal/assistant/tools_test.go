@@ -413,6 +413,7 @@ func TestTools_NeverReturnAnotherCongregation(t *testing.T) {
 		"propose_map_order":      {`{"territory": "T01", "order": [], "move": "Blk 100B", "position": 1}`},
 		"propose_unit_order":     {`{"map": "Blk 100A", "territory": null, "order": ["14"], "move": null, "position": null}`, `{"map": "Blk 300A", "territory": null, "order": [], "move": "61", "position": 1}`},
 		"propose_onboard":        {`{"people": ["Someone New"], "role": "read_only", "groups": []}`},
+		"propose_file_import":    {importArgsJSON(map[string]any{"address_columns": []string{"Blk"}})},
 		"propose_unit_rename":    {`{"map": "Blk 100A", "territory": null, "renames": [{"from": "10", "to": "10A"}]}`, `{"map": "Blk 300A", "territory": null, "renames": [{"from": "60", "to": "60A"}]}`},
 		"assignments":            {`{"which": "active"}`, `{"which": "given", "within_days": 3650}`},
 		"feedback":               {`{"kind": "both", "within_days": 3650}`},
@@ -474,6 +475,7 @@ func TestTools_NeverReturnAnotherCongregation(t *testing.T) {
 	check := func(congregation string, forbidden ...string) {
 		s := scopeFor(t, app, congregation)
 		s.Origin = &Location{Lat: 1.30, Lng: 103.80}
+		s.File = &File{Name: "maps.csv", Text: "Territory,Blk,Floors,Units\nT01,Blk 777,1-2,1-2\nT02,Blk 778,1-2,1-2\n"}
 		s.Role, s.MemberLinks = "administrator", true
 		returned := 0
 		for _, tool := range Tools {

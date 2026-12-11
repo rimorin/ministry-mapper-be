@@ -90,7 +90,7 @@ func TestAssistantGuide_GoesToTheModelOnly(t *testing.T) {
 		t.Errorf("the panel was given the guide's rows: %+v", step.Result)
 	}
 	// The examples name the congregation's own first territory and map.
-	for _, want := range []string{"Show me Blk 100A", "List the maps in T01 with", "CSV", "300 KB"} {
+	for _, want := range []string{"Show me Blk 100A", "List the maps in T01 with", "CSV", "2 MB"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the model's copy lacks %q: %s", want, out)
 		}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -62,7 +63,7 @@ var Tools = []Tool{
 	proposeReset, proposeTriesReset, proposeHomesStatus, proposeDncReturn, proposeSettings,
 	proposeMapMove, proposeFloorAdd, proposeUnitAdd, proposeMapsEdit, proposeTerritoryCreate, proposeMapsCreate,
 	proposeGroupEdit, proposeLinkMembers, proposeGroupLinks,
-	proposeTerritoryCode, proposeMapOrder, proposeUnitOrder, proposeUnitRename, proposeOnboard,
+	proposeTerritoryCode, proposeMapOrder, proposeUnitOrder, proposeUnitRename, proposeOnboard, proposeFileImport,
 }
 
 // Responder is one model call, streamed: onText, when set, receives the reply's
@@ -120,7 +121,8 @@ type Step struct {
 	// Chart is how the answer asked for this result to be drawn, if at all.
 	Chart *Chart `json:"chart,omitempty"`
 
-	proposal *Proposal
+	proposal  *Proposal
+	proposals []Proposal
 }
 
 // maxProposals bounds the cards one answer can carry: enough to give out maps to
@@ -289,6 +291,9 @@ func Ask(ctx context.Context, chat Responder, s Scope, req Request) (Response, e
 	maxTokens, callTimeout := maxAnswerTokens, modelCallTimeout
 	rows := 0
 	if req.File != nil {
+		// Excel for Mac can end lines with a bare CR.
+		req.File.Text = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(req.File.Text)
+		s.File = req.File
 		rows = req.File.rows()
 		step := fileStep(*req.File, rows)
 		resp.Steps = append(resp.Steps, step)
@@ -345,6 +350,7 @@ func Ask(ctx context.Context, chat Responder, s Scope, req Request) (Response, e
 	}
 
 	var final *responses.Response
+	imported := map[string]bool{}
 	for round := 0; ; round++ {
 		r, err := call(round < maxRounds-1)
 		if err != nil {
@@ -368,6 +374,7 @@ func Ask(ctx context.Context, chat Responder, s Scope, req Request) (Response, e
 				// days" is true of a query it made with 90.
 				source.WriteString(tc.Arguments + "\n")
 				s.seen = source.String()
+				s.cardsShown = len(resp.Proposals) - len(imported)
 				step, out, err := runTool(s, people, tc.Name, tc.Arguments)
 				if err != nil {
 					return resp, err
@@ -381,6 +388,15 @@ func Ask(ctx context.Context, chat Responder, s Scope, req Request) (Response, e
 						refusal, _ := json.Marshal(map[string]string{"error": step.Error + "; tell the admin to ask again for the rest"})
 						out = string(refusal)
 					}
+				}
+				if len(step.proposals) > 0 {
+					// Importing again, with better columns, replaces the first try's cards.
+					resp.Proposals = slices.DeleteFunc(resp.Proposals, func(p Proposal) bool { return imported[p.ID] })
+					clear(imported)
+					for _, p := range step.proposals {
+						imported[p.ID] = true
+					}
+					resp.Proposals = append(resp.Proposals, step.proposals...)
 				}
 				resp.Steps = append(resp.Steps, step)
 				if step.Error == (needLocationError{}).Error() {
@@ -398,7 +414,9 @@ func Ask(ctx context.Context, chat Responder, s Scope, req Request) (Response, e
 		}
 	}
 
-	fileWarning(resp.Proposals, rows)
+	if len(imported) == 0 {
+		fileWarning(resp.Proposals, rows)
+	}
 	answer, err := parseAnswer(final.OutputText())
 	if err != nil {
 		return resp, err
@@ -504,6 +522,10 @@ func runTool(s Scope, people *pseudonyms, name, rawArgs string) (Step, string, e
 		step.proposal = p
 		return step, proposalView(*p), nil
 	}
+	for i := range result.Proposals {
+		fillProposal(&result.Proposals[i], name)
+	}
+	step.proposals = result.Proposals
 	localizeRows(&result, s.Locale)
 	if result.Total == 0 {
 		// Only listings truncate; a single-record result such as map_details
@@ -570,7 +592,7 @@ func modelView(r Result, tool Tool, mask nameMask, people *pseudonyms) string {
 		rows[i] = values
 	}
 	out, _ := json.Marshal(map[string]any{
-		"columns": r.Columns, "rows": rows, "total_rows": r.Total, "rows_shown": len(rows), "note": r.Note,
+		"columns": r.Columns, "rows": rows, "total_rows": r.Total, "rows_shown": len(rows), "note": mask.apply(r.Note, people),
 	})
 	return string(out)
 }

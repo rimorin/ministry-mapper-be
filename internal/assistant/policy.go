@@ -96,6 +96,7 @@ var toolRoles = map[string]string{
 	"propose_unit_order":       roleAdministrator,
 	"propose_unit_rename":      roleAdministrator,
 	"propose_onboard":          roleAdministrator,
+	"propose_file_import":      roleAdministrator,
 }
 
 // argRoles raise the role for one value of one argument, where a function is

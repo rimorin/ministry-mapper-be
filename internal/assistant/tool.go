@@ -34,6 +34,9 @@ type Scope struct {
 	// MemberLinks is on where links can be given to members' accounts, so a
 	// share link's names are matched to them and the publisher role can be given.
 	MemberLinks bool
+	// File is the attached file, whole, for propose_file_import; the model may
+	// see only its start.
+	File *File
 	// seen is everything the model has been shown so far in this question, so
 	// calculate can refuse numbers that are not in the data.
 	seen string
@@ -41,6 +44,8 @@ type Scope struct {
 	knownTokens map[string]string
 	// mask finds known people's names in text, loaded once per question.
 	mask nameMask
+	// cardsShown counts the answer's cards so far that no import prepared.
+	cardsShown int
 }
 
 // Location is a point on the map, as latitude and longitude in degrees.
@@ -60,6 +65,8 @@ type Result struct {
 	// Proposal is a change an action function prepared; it goes to the panel's
 	// card, not into the table.
 	Proposal *Proposal `json:"-"`
+	// Proposals are the cards of a function that prepares several at once.
+	Proposals []Proposal `json:"-"`
 }
 
 // Tool is one query function offered to the model.
