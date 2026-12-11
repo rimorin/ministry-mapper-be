@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -263,7 +264,8 @@ func TestAssistantAsk(t *testing.T) {
 			"data:image/jpeg;base64,dGhpcyBpcyBub3QgYSBqcGVnIGZpbGU=", // text called a JPEG
 		} {
 			body, _ := json.Marshal(map[string]any{
-				"congregation": "testcongalpha01", "question": "What is this?", "locale": "en", "image": image,
+				"congregation": "testcongalpha01", "question": "What is this?", "locale": "en",
+				"images": []string{"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/", image},
 			})
 			(&tests.ApiScenario{
 				Name:            "refused before any model call: " + image[:min(len(image), 30)],
@@ -277,6 +279,75 @@ func TestAssistantAsk(t *testing.T) {
 				AfterTestFunc:   questionsLogged(0),
 			}).Test(t)
 		}
+	})
+
+	t.Run("photos", func(t *testing.T) {
+		t.Setenv("ASSISTANT_ENABLED", "true")
+		useChatter(t, answeringChat{})
+		photo := "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/"
+		send := func(body map[string]any) io.Reader {
+			body["congregation"], body["question"], body["locale"] = "testcongalpha01", "What is this?", "en"
+			raw, _ := json.Marshal(body)
+			return strings.NewReader(string(raw))
+		}
+		(&tests.ApiScenario{
+			Name:            "more than ten are refused",
+			Method:          http.MethodPost,
+			URL:             "/assistant/ask",
+			Body:            send(map[string]any{"images": slices.Repeat([]string{photo}, assistant.MaxImages+1)}),
+			Headers:         jsonHeaders(adminToken),
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  400,
+			ExpectedContent: []string{"At most 10 photos"},
+			AfterTestFunc:   questionsLogged(0),
+		}).Test(t)
+		(&tests.ApiScenario{
+			Name:            "the one photo an older panel sends is still taken",
+			Method:          http.MethodPost,
+			URL:             "/assistant/ask",
+			Body:            send(map[string]any{"image": "https://example.com/photo.jpg"}),
+			Headers:         jsonHeaders(adminToken),
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  400,
+			ExpectedContent: []string{"must be a JPEG, PNG or WebP"},
+		}).Test(t)
+		// Nine questions of nine photos each count 90 of the day's 100.
+		ninety := func(t testing.TB, app *tests.TestApp, _ *core.ServeEvent) {
+			admin, err := app.FindAuthRecordByEmail("users", "admin@alpha.test")
+			if err != nil {
+				t.Fatal(err)
+			}
+			tools, _ := json.Marshal(slices.Repeat([]string{"read_image"}, 9))
+			for i := 0; i < 9; i++ {
+				if _, err := app.DB().NewQuery(`INSERT INTO assistant_questions (id, congregation, user, question, tools, created)
+					VALUES (lower(hex(randomblob(8))), 'testcongalpha01', {:user}, 'q', {:tools}, strftime('%Y-%m-%d %H:%M:%fZ', 'now'))`).
+					Bind(dbx.Params{"user": admin.Id, "tools": string(tools)}).Execute(); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		(&tests.ApiScenario{
+			Name:            "a question that fits in what is left of the day is taken",
+			Method:          http.MethodPost,
+			URL:             "/assistant/ask",
+			Body:            ask("One more?"),
+			Headers:         jsonHeaders(adminToken),
+			BeforeTestFunc:  ninety,
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  200,
+			ExpectedContent: []string{`"type":"done"`},
+		}).Test(t)
+		(&tests.ApiScenario{
+			Name:            "ten photos are refused when they would pass the day's limit",
+			Method:          http.MethodPost,
+			URL:             "/assistant/ask",
+			Body:            send(map[string]any{"images": slices.Repeat([]string{photo}, assistant.MaxImages)}),
+			Headers:         jsonHeaders(adminToken),
+			BeforeTestFunc:  ninety,
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  429,
+			ExpectedContent: []string{"today's question limit"},
+		}).Test(t)
 	})
 
 	t.Run("a file", func(t *testing.T) {

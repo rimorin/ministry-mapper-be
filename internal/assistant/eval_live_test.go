@@ -74,13 +74,15 @@ func TestLiveEval(t *testing.T) {
 		// Before are earlier questions in the same conversation, asked first
 		// and sent back as history the way the panel does.
 		Before []string `json:"before"`
-		// Photo is a file in testdata/photos sent with the case's first
-		// question, as the panel attaches one.
-		Photo string `json:"photo"`
+		// Photos are files in testdata/photos sent with the case's first
+		// question, as the panel attaches them.
+		Photos []string `json:"photos"`
 		// File is a file in testdata/files sent with the case's question, and
 		// Maps how many maps its first card of new maps must hold.
 		File string `json:"file"`
 		Maps int    `json:"maps"`
+		// Homes is how many homes the first card of new maps must hold.
+		Homes int `json:"homes"`
 		// Warnings must be on one of the answer's cards and NotWarnings on
 		// none; MapHas are fields every map on the first card of new maps has.
 		Warnings    []string `json:"warnings"`
@@ -123,7 +125,7 @@ func TestLiveEval(t *testing.T) {
 	var prompt, completion, cached int64
 	var elapsed time.Duration
 	for _, c := range cases {
-		if followUpsOnly && len(c.Before) == 0 || photosOnly && c.Photo == "" ||
+		if followUpsOnly && len(c.Before) == 0 || photosOnly && len(c.Photos) == 0 ||
 			linksOnly && !slices.Contains(c.Tools, "propose_share_link") || !strings.Contains(c.Question, only) ||
 			tag != "" && c.Tag != tag {
 			continue
@@ -140,13 +142,13 @@ func TestLiveEval(t *testing.T) {
 		}
 		var history []Turn
 		people := map[string]string{}
-		image := ""
-		if c.Photo != "" {
-			photo, err := os.ReadFile("testdata/photos/" + c.Photo)
+		var images []string
+		for _, name := range c.Photos {
+			photo, err := os.ReadFile("testdata/photos/" + name)
 			if err != nil {
 				t.Fatal(err)
 			}
-			image = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(photo)
+			images = append(images, "data:image/jpeg;base64,"+base64.StdEncoding.EncodeToString(photo))
 		}
 		var file *File
 		if c.File != "" {
@@ -159,7 +161,7 @@ func TestLiveEval(t *testing.T) {
 		ask := func(question string) (Response, error) {
 			questions++
 			timeout := 90 * time.Second
-			if file != nil {
+			if file != nil || images != nil {
 				timeout = 180 * time.Second // as the route allows
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), timeout)
@@ -167,9 +169,9 @@ func TestLiveEval(t *testing.T) {
 			started := time.Now()
 			defer func() { elapsed += time.Since(started) }()
 			resp, err := Ask(ctx, chat, scope, Request{
-				Question: question, History: slices.Clone(history), People: maps.Clone(people), Image: image, File: file,
+				Question: question, History: slices.Clone(history), People: maps.Clone(people), Images: images, File: file,
 			})
-			image, file = "", nil // a photo or file goes with one question
+			images, file = nil, nil // photos or a file go with one question
 			prompt, completion, cached = prompt+resp.PromptTokens, completion+resp.CompletionTokens, cached+resp.CachedTokens
 			// As the panel does: only grounded answers become history.
 			if err == nil && resp.Grounded {
@@ -227,15 +229,20 @@ func TestLiveEval(t *testing.T) {
 			problems = append(problems, fmt.Sprintf("a card names %d people, want %d", named, c.People))
 		}
 		var firstMaps []map[string]any
+		firstHomes := 0
 		var warned []string
 		for _, p := range resp.Proposals {
 			if plans, ok := p.Data["maps"].([]map[string]any); ok && len(plans) > 0 && firstMaps == nil {
 				firstMaps = plans
+				firstHomes, _ = p.Data["homes"].(int)
 			}
 			warned = append(warned, p.Warnings...)
 		}
 		if c.Maps > 0 && len(firstMaps) != c.Maps {
 			problems = append(problems, fmt.Sprintf("a card of %d new maps, want %d", len(firstMaps), c.Maps))
+		}
+		if c.Homes > 0 && firstHomes != c.Homes {
+			problems = append(problems, fmt.Sprintf("a card of %d homes, want %d", firstHomes, c.Homes))
 		}
 		for _, field := range c.MapHas {
 			if len(firstMaps) == 0 || slices.ContainsFunc(firstMaps, func(m map[string]any) bool { return m[field] == nil }) {

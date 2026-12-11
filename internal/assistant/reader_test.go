@@ -5,8 +5,10 @@ package assistant
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -58,7 +60,7 @@ func TestAsk_ReadsThePhotoFirstAndAnswersFromTheReading(t *testing.T) {
 	app := newTestApp(t)
 	var streamed []string
 	resp, err := Ask(context.Background(), chat, scopeFor(t, app, alphaCong), Request{
-		Question: "What is in this photo?", Image: tinyImage,
+		Question: "What is in this photo?", Images: []string{tinyImage},
 		OnStep: func(s Step) { streamed = append(streamed, s.Tool) },
 	})
 	if err != nil {
@@ -93,7 +95,7 @@ func TestAsk_ReadsThePhotoFirstAndAnswersFromTheReading(t *testing.T) {
 		t.Errorf("the assistant must get the reading and never the photo")
 	}
 	// As a function's result, never as a message from the developer or admin.
-	if !strings.Contains(string(main), `"call_id":"call_read_image"`) || strings.Contains(string(main), `"role":"developer"`) {
+	if !strings.Contains(string(main), `"call_id":"call_read_image_1"`) || strings.Contains(string(main), `"role":"developer"`) {
 		t.Errorf("the reading must arrive as a function result: %s", main)
 	}
 	// A known person's name in the photo reaches the assistant as a token.
@@ -108,7 +110,7 @@ func TestAsk_SaysThePhotoCouldNotBeReadWhenTheReaderGivesNoReading(t *testing.T)
 		final("The photo could not be read. A closer or clearer photo may work.", true),
 	}}
 	app := newTestApp(t)
-	resp, err := Ask(context.Background(), chat, scopeFor(t, app, alphaCong), Request{Question: "Create this map", Image: tinyImage})
+	resp, err := Ask(context.Background(), chat, scopeFor(t, app, alphaCong), Request{Question: "Create this map", Images: []string{tinyImage}})
 	if err != nil {
 		t.Fatalf("an unreadable photo must not fail the question: %v", err)
 	}
@@ -142,6 +144,67 @@ func TestAsk_GivesALaterQuestionTheWholeReading(t *testing.T) {
 	// The lowest floor is the end of the reading: a clipped one would lose it.
 	if sent := chat.sent(); !strings.Contains(sent, "floor 01: 1001, 1002") || !strings.Contains(sent, "floor 25: 1001") {
 		t.Errorf("the model was not given every floor of the earlier photo")
+	}
+}
+
+func TestAsk_ReadsEveryPhotoAtOnceAndNumbersThem(t *testing.T) {
+	photos := []string{tinyImage + "AAAA", tinyImage + "BBBB", tinyImage + "CCCC"}
+	var started sync.WaitGroup
+	started.Add(len(photos))
+	chat := &scriptedChat{t: t, replies: []string{final("Floors 02 and 03 of Blk 412; photo 3 could not be read.", true)}}
+	chat.read = func(image string) (string, error) {
+		// Each reader waits for the others, so this passes only when they run at once.
+		started.Done()
+		started.Wait()
+		switch image {
+		case photos[0]:
+			return readingReply(t, reading{Place: "Blk 412", Counted: 1, Floors: []readingFloor{{Floor: "03", Units: []readingUnit{{Unit: "671"}}}}}), nil
+		case photos[1]:
+			return readingReply(t, reading{Counted: 1, Floors: []readingFloor{{Floor: "02", Units: []readingUnit{{Unit: "671"}}}}}), nil
+		}
+		return "", errors.New("the reader timed out")
+	}
+	resp, err := Ask(context.Background(), chat, scopeFor(t, newTestApp(t), alphaCong), Request{
+		Question: "Create this map", Images: photos,
+	})
+	if err != nil {
+		t.Fatalf("one failed photo must not fail the question: %v", err)
+	}
+	if len(resp.Steps) != 3 || resp.Steps[0].Result.Rows[0]["floor"] != "03" || resp.Steps[1].Result.Rows[0]["floor"] != "02" ||
+		!strings.Contains(fmt.Sprint(resp.Steps[2].Result.Rows), "could not be read") {
+		t.Fatalf("steps = %+v", resp.Steps)
+	}
+	main, _ := json.Marshal(chat.calls[0])
+	for _, want := range []string{"PHOTO READING 2 OF 3", `"call_id":"call_read_image_1"`, `"call_id":"call_read_image_3"`} {
+		if !strings.Contains(string(main), want) {
+			t.Errorf("the assistant's input lacks %s", want)
+		}
+	}
+}
+
+func TestAsk_FailsWhenNoPhotoCouldBeRead(t *testing.T) {
+	chat := &scriptedChat{t: t, read: func(string) (string, error) { return "", errors.New("the model is down") }}
+	_, err := Ask(context.Background(), chat, scopeFor(t, newTestApp(t), alphaCong), Request{
+		Question: "Create this map", Images: []string{tinyImage, tinyImage + "AAAA"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "the model is down") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestPhotoNote_NumbersSeveralPhotosAndSharesTheRoom(t *testing.T) {
+	var steps []Step
+	for range MaxImages {
+		huge := reading{}
+		for f := 0; f < 100; f++ {
+			huge.Floors = append(huge.Floors, readingFloor{Floor: fmt.Sprint(f), Units: []readingUnit{{Unit: strings.Repeat("9", 60)}}})
+		}
+		steps = append(steps, huge.step())
+	}
+	note := PhotoNote(steps)
+	if !strings.HasPrefix(note, " [The admin attached 10 photos. What was read from photo 1:") ||
+		!strings.Contains(note, "What was read from photo 10:") || len(note) > maxPhotoNotes+MaxImages*200 {
+		t.Errorf("note is %d bytes and starts %q", len(note), note[:80])
 	}
 }
 

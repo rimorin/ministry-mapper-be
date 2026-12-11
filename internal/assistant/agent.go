@@ -94,9 +94,9 @@ type Turn struct {
 type Request struct {
 	Question string
 	History  []Turn
-	// Image is a photo the admin attached, as a data URL, or "". A separate
-	// reader turns it into text first (see reader.go).
-	Image string
+	// Images are the photos the admin attached, as data URLs, at most
+	// MaxImages. A separate reader turns each into text first (see reader.go).
+	Images []string
 	// File is a text file the admin attached, or nil.
 	File *File
 	// People maps person tokens from earlier answers back to names, so tokens
@@ -264,29 +264,34 @@ func Ask(ctx context.Context, chat Responder, s Scope, req Request) (Response, e
 	source.WriteString(req.Question + "\n")
 
 	resp := Response{Steps: []Step{}, Suggestions: []string{}, Proposals: []Proposal{}}
-	if req.Image != "" {
-		seen, r, err := readImage(ctx, chat, req.Question, req.Image)
-		if r != nil {
-			resp.PromptTokens += r.Usage.InputTokens
-			resp.CompletionTokens += r.Usage.OutputTokens
-			resp.CachedTokens += r.Usage.InputTokensDetails.CachedTokens
+	if len(req.Images) > 0 {
+		readings, replies, err := readImages(ctx, chat, req.Question, req.Images)
+		for _, r := range replies {
+			if r != nil {
+				resp.PromptTokens += r.Usage.InputTokens
+				resp.CompletionTokens += r.Usage.OutputTokens
+				resp.CachedTokens += r.Usage.InputTokensDetails.CachedTokens
+			}
 		}
 		if err != nil {
 			return resp, err
 		}
-		step := seen.step()
-		resp.Steps = append(resp.Steps, step)
-		if req.OnStep != nil {
-			req.OnStep(step)
+		for i, seen := range readings {
+			step := seen.step()
+			resp.Steps = append(resp.Steps, step)
+			if req.OnStep != nil {
+				req.OnStep(step)
+			}
+			// Given to the model as a function's result, where every other piece of
+			// outside text arrives, so writing in the photo carries no more weight
+			// than a note on a home.
+			note := seen.forModel(s.mask, people, i+1, len(readings))
+			callID := fmt.Sprintf("%s_%d", readImageCallID, i+1)
+			output := responses.ResponseInputItemParamOfFunctionCallOutput(note)
+			output.OfFunctionCallOutput.CallID = param.NewOpt(callID)
+			input = append(input, responses.ResponseInputItemParamOfFunctionCall("{}", callID, readImageStep), output)
+			source.WriteString(note + "\n")
 		}
-		// Given to the model as a function's result, where every other piece of
-		// outside text arrives, so writing in the photo carries no more weight
-		// than a note on a home.
-		note := seen.forModel(s.mask, people)
-		output := responses.ResponseInputItemParamOfFunctionCallOutput(note)
-		output.OfFunctionCallOutput.CallID = param.NewOpt(readImageCallID)
-		input = append(input, responses.ResponseInputItemParamOfFunctionCall("{}", readImageCallID, readImageStep), output)
-		source.WriteString(note + "\n")
 	}
 	maxTokens, callTimeout := maxAnswerTokens, modelCallTimeout
 	rows := 0
