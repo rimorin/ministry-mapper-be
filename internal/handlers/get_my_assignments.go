@@ -16,7 +16,11 @@ type myAssignment struct {
 	Assigner         string `json:"assigner"`
 	MapDescription   any    `json:"map_description"`
 	Territory        string `json:"territory"`
+	TerritoryName    any    `json:"territory_name"`
 	CongregationName string `json:"congregation_name"`
+	// Where the map is, so the list can say how far each one is and lead
+	// there. Left out for a map without a location.
+	Coordinates json.RawMessage `json:"coordinates,omitempty"`
 	// The other accounts on the same link, by name, so partners can find
 	// each other. Names only, and only for a link the caller holds.
 	Partners []string `json:"partners"`
@@ -47,7 +51,9 @@ func HandleGetMyAssignments(c *core.RequestEvent, app core.App) error {
 		Assigner         string `db:"assigner"`
 		MapDescription   string `db:"map_description"`
 		Territory        string `db:"territory"`
+		TerritoryName    string `db:"territory_name"`
 		CongregationName string `db:"congregation_name"`
+		Coordinates      string `db:"coordinates"`
 		Partners         string `db:"partners"`
 		Own              bool   `db:"own"`
 		NotDone          int    `db:"not_done"`
@@ -61,6 +67,8 @@ func HandleGetMyAssignments(c *core.RequestEvent, app core.App) error {
 		       COALESCE(u.name, '')        AS assigner,
 		       COALESCE(m.description, '') AS map_description,
 		       COALESCE(t.code, '')        AS territory,
+		       COALESCE(t.description, '') AS territory_name,
+		       CASE WHEN json_valid(m.coordinates) THEN m.coordinates ELSE '' END AS coordinates,
 		       COALESCE(c.name, '')        AS congregation_name,
 		       a.user = {:user}            AS own,
 		       COALESCE(m.progress, 0)     AS progress,
@@ -101,6 +109,7 @@ func HandleGetMyAssignments(c *core.RequestEvent, app core.App) error {
 			Assigner:         row.Assigner,
 			MapDescription:   localizedText(row.MapDescription),
 			Territory:        row.Territory,
+			TerritoryName:    localizedText(row.TerritoryName),
 			CongregationName: row.CongregationName,
 			Partners:         partners,
 			Own:              row.Own,
@@ -109,6 +118,9 @@ func HandleGetMyAssignments(c *core.RequestEvent, app core.App) error {
 			Total:            row.Total,
 			Progress:         row.Progress,
 			Pinned:           row.Pinned,
+		}
+		if row.Coordinates != "" {
+			assignments[i].Coordinates = json.RawMessage(row.Coordinates)
 		}
 	}
 
