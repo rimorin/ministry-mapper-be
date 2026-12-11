@@ -19,6 +19,9 @@ func TestParseUnits_CellsAsTyped(t *testing.T) {
 		{"#01 - #03, 3A", "01,02,03,3A"},
 		{"1-15 except 4, 13", "1,2,3,5,6,7,8,9,10,11,12,14,15"},
 		{"1-9 except 4-6", "1,2,3,7,8,9"},
+		{"1-9 except 6-4", "1,2,3,7,8,9"},
+		{"01-06 except 02-03", "01,04,05,06"},
+		{"1-5 except even 3-3", "1,2,3,4,5"},
 		{"2, 4 and 6", "2,4,6"},
 		{"12A 12B 12C", "12A,12B,12C"},
 		{"795 to 789 (odd)", "795,793,791,789"},
@@ -35,6 +38,13 @@ func TestParseUnits_CellsAsTyped(t *testing.T) {
 	}
 	if _, _, err := parseUnits("1/2"); err == nil {
 		t.Error("a unit with a slash must be refused")
+	}
+	parts, skip, err := parseUnits("1-800 except 1-600")
+	if got, _ := expandUnits(parts, skip); err != nil || len(got) != 200 || got[0] != "601" {
+		t.Errorf("a long run left out must leave the rest: %v", err)
+	}
+	if _, _, err := parseUnits("1-8 except 1-1000000000"); err == nil {
+		t.Error("a run left out past a floor's units must be refused, not counted out")
 	}
 }
 

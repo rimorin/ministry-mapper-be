@@ -188,6 +188,10 @@ func parseUnits(cell string) ([]unitPart, []string, error) {
 		}
 		from, _ := strconv.Atoi(m[2])
 		to, _ := strconv.Atoi(m[3])
+		from, to = min(from, to), max(from, to)
+		if to-from >= 2*maxUnitsPerFloor {
+			return nil, nil, fmt.Errorf("units left out %q run past a floor's %d units", s, maxUnitsPerFloor)
+		}
 		only := strings.ToLower(m[1] + m[4])
 		for n := from; n <= to; n++ {
 			if only == "" || (only == "odd") == (n%2 == 1) {
@@ -302,7 +306,7 @@ func resolveColumns(header []string, width int, args importArgs) (importColumns,
 		{&c.unit, args.UnitColumn}, {&c.lat, args.LatColumn}, {&c.lng, args.LngColumn},
 	} {
 		*single.dst = -1
-		if single.name == nil || strings.TrimSpace(*single.name) == "" {
+		if !given(single.name) {
 			continue
 		}
 		var err error
@@ -324,7 +328,7 @@ func resolveColumns(header []string, width int, args importArgs) (importColumns,
 	}
 	c.unitInName = args.Layout == "home_per_row" && slices.Contains(c.mapName, c.unit)
 	switch {
-	case c.territory < 0 && (args.Territory == nil || strings.TrimSpace(*args.Territory) == ""):
+	case c.territory < 0 && !given(args.Territory):
 		return c, badArgs("give territory_column, or the territory code for the whole file; ask the admin which territory if the file does not say")
 	case len(c.mapName) == 0:
 		return c, badArgs("map_columns needs at least one column")
@@ -503,6 +507,12 @@ func (m *importMap) addHome(unit, floorCell string, floorColumn bool, kind strin
 	}
 	same := func(u string) bool { return normalCode(u) == normalCode(unit) }
 	if !slices.ContainsFunc(m.units, same) {
+		// Early, as the card would refuse it: a wrong map column can put a
+		// whole file's homes on one map.
+		if len(m.units) == maxUnitsPerFloor {
+			m.err = fmt.Errorf("a map may have at most %d units on a floor", maxUnitsPerFloor)
+			return
+		}
 		m.units = append(m.units, unit)
 	}
 	if !slices.ContainsFunc(m.floors[floor], same) {
