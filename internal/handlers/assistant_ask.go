@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
@@ -32,8 +33,9 @@ const (
 	// all pass the daily caps, which count only questions already logged.
 	maxQuestionsAtOnce = 2
 	assistantTimeout   = 90 * time.Second
-	// assistantFileTimeout leaves time to write a card of many maps from a file.
-	assistantFileTimeout = 180 * time.Second
+	// assistantAttachedTimeout leaves time to read photos or to write a card of
+	// many maps from a file.
+	assistantAttachedTimeout = 180 * time.Second
 	// maxLoggedAnswerRunes fits the answer field of assistant_questions.
 	maxLoggedAnswerRunes = 5000
 )
@@ -56,7 +58,10 @@ type assistantAskRequest struct {
 	// earlier turns the model is shown are read from this conversation's log,
 	// never taken from the request.
 	Conversation string `json:"conversation"`
-	// Image is a photo to read, as a data URL the panel has already made smaller.
+	// Images are photos to read, as data URLs the panel has already made smaller.
+	Images []string `json:"images"`
+	// Image is the one photo panels sent before Images; it can go once no open
+	// page predates them.
 	Image string `json:"image"`
 	// File is a text file to read, such as a CSV.
 	File *assistant.File `json:"file"`
@@ -103,10 +108,18 @@ func HandleAssistantAsk(c *core.RequestEvent, app core.App, enabled func(userID,
 		return apis.NewBadRequestError("question is too long", nil)
 	}
 
-	if req.Image != "" && !assistant.ValidImage(req.Image) {
-		return apis.NewBadRequestError("image must be a JPEG, PNG or WebP within the size limit", nil)
+	if req.Image != "" {
+		req.Images = append([]string{req.Image}, req.Images...)
 	}
-	if req.File != nil && (req.Image != "" || !assistant.ValidFile(*req.File)) {
+	if len(req.Images) > assistant.MaxImages {
+		return apis.NewBadRequestError(fmt.Sprintf("at most %d photos", assistant.MaxImages), nil)
+	}
+	for _, image := range req.Images {
+		if !assistant.ValidImage(image) {
+			return apis.NewBadRequestError("image must be a JPEG, PNG or WebP within the size limit", nil)
+		}
+	}
+	if req.File != nil && (len(req.Images) > 0 || !assistant.ValidFile(*req.File)) {
 		return apis.NewBadRequestError("file must be one CSV, TSV, TXT or JSON text file within the size limit, without a photo", nil)
 	}
 
@@ -147,10 +160,15 @@ func HandleAssistantAsk(c *core.RequestEvent, app core.App, enabled func(userID,
 	if err != nil {
 		return newServerError(err)
 	}
-	if asked >= assistantDailyCap {
+	// What this question will count, as questionWeight counts it once logged.
+	weight := 1 + len(req.Images)
+	if req.File != nil {
+		weight++
+	}
+	if asked+weight > assistantDailyCap {
 		return apis.NewTooManyRequestsError("Your congregation has reached today's question limit", nil)
 	}
-	if askedByUser >= assistantUserDailyCap {
+	if askedByUser+weight > assistantUserDailyCap {
 		return apis.NewTooManyRequestsError("You have reached today's question limit", nil)
 	}
 	history, err := loggedHistory(app, req.Conversation, c.Auth.Id, req.Congregation, req.Locale)
@@ -209,8 +227,8 @@ func HandleAssistantAsk(c *core.RequestEvent, app core.App, enabled func(userID,
 	}()
 
 	timeout := assistantTimeout
-	if req.File != nil {
-		timeout = assistantFileTimeout
+	if req.File != nil || len(req.Images) > 0 {
+		timeout = assistantAttachedTimeout
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)
 	defer cancel()
@@ -221,7 +239,7 @@ func HandleAssistantAsk(c *core.RequestEvent, app core.App, enabled func(userID,
 	}
 	resp, err := assistant.Ask(ctx, chat, scope,
 		assistant.Request{
-			Question: req.Question, History: history, People: req.People, Image: req.Image, File: req.File,
+			Question: req.Question, History: history, People: req.People, Images: req.Images, File: req.File,
 			OnStep:  func(step assistant.Step) { send(assistantEvent{Type: "step", Step: &step}) },
 			OnText:  func(text string) { send(assistantEvent{Type: "delta", Text: text}) },
 			OnReset: func() { send(assistantEvent{Type: "reset"}) },
@@ -251,10 +269,11 @@ func HandleAssistantAsk(c *core.RequestEvent, app core.App, enabled func(userID,
 	return nil
 }
 
-// questionWeight is what a logged question counts toward the daily caps: a
-// photo makes a second model call and a file sends a whole file, so each
-// counts twice.
-const questionWeight = `(1 + (COALESCE(tools, '') LIKE '%"read_image"%') + (COALESCE(tools, '') LIKE '%"read_file"%'))`
+// questionWeight is what a logged question counts toward the daily caps: each
+// photo makes a model call of its own and a file sends a whole file, so each
+// counts once more. 12 is the length of "read_image", quotes included.
+const questionWeight = `(1 + (length(COALESCE(tools, '')) - length(replace(COALESCE(tools, ''), '"read_image"', ''))) / 12` +
+	` + (COALESCE(tools, '') LIKE '%"read_file"%'))`
 
 // questionsRunning counts each person's questions still being answered.
 var questionsRunning = struct {

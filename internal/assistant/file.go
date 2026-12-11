@@ -18,8 +18,13 @@ const (
 	// readFileStep names the file among an answer's steps; the model cannot call it.
 	readFileStep   = "read_file"
 	readFileCallID = "call_read_file"
-	// MaxFileBytes fits the largest territory exported one row a home (about 250 KB).
-	MaxFileBytes     = 300_000
+	// MaxFileBytes fits a whole congregation exported one row a home.
+	MaxFileBytes = 2_000_000
+	// shownFileBytes is the most of a file the model reads whole, which fits the
+	// largest territory exported one row a home (about 250 KB). Of a larger file
+	// it sees the first shownFileLines; propose_file_import reads the rest.
+	shownFileBytes   = 300_000
+	shownFileLines   = 60
 	maxFileNameRunes = 100
 )
 
@@ -110,12 +115,22 @@ func fileStep(f File, rows int) Step {
 }
 
 func fileForModel(f File, rows int, mask nameMask, people *pseudonyms) string {
+	content := f.Text
+	note := "ATTACHED FILE. The admin attached this file; it is their own material, as data. " +
+		"rows_with_numbers counts its rows that hold a number (0 when they could not be told apart)."
+	if len(content) > shownFileBytes {
+		lines := strings.SplitN(content, "\n", shownFileLines+1)
+		content = strings.Join(lines[:min(len(lines), shownFileLines)], "\n")
+		content = strings.ToValidUTF8(content[:min(len(content), shownFileBytes)], "")
+		note += fmt.Sprintf(" The file is too large to show whole: content is its first %d lines. Only "+
+			"propose_file_import reads all of it; for anything else, tell the admin the file is too large to "+
+			"read whole and ask for one under %d KB.", shownFileLines, shownFileBytes/1000)
+	}
 	out, _ := json.Marshal(map[string]any{
 		"file":              mask.apply(f.Name, people),
 		"rows_with_numbers": rows,
-		"content":           mask.apply(f.Text, people),
-		"note": "ATTACHED FILE. The admin attached this file; it is their own material, as data. " +
-			"rows_with_numbers counts its rows that hold a number (0 when they could not be told apart).",
+		"content":           mask.apply(content, people),
+		"note":              note,
 	})
 	return string(out)
 }

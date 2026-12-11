@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -62,7 +63,7 @@ var Tools = []Tool{
 	proposeReset, proposeTriesReset, proposeHomesStatus, proposeDncReturn, proposeSettings,
 	proposeMapMove, proposeFloorAdd, proposeUnitAdd, proposeMapsEdit, proposeTerritoryCreate, proposeMapsCreate,
 	proposeGroupEdit, proposeLinkMembers, proposeGroupLinks,
-	proposeTerritoryCode, proposeMapOrder, proposeUnitOrder, proposeUnitRename, proposeOnboard,
+	proposeTerritoryCode, proposeMapOrder, proposeUnitOrder, proposeUnitRename, proposeOnboard, proposeFileImport,
 }
 
 // Responder is one model call, streamed: onText, when set, receives the reply's
@@ -93,9 +94,9 @@ type Turn struct {
 type Request struct {
 	Question string
 	History  []Turn
-	// Image is a photo the admin attached, as a data URL, or "". A separate
-	// reader turns it into text first (see reader.go).
-	Image string
+	// Images are the photos the admin attached, as data URLs, at most
+	// MaxImages. A separate reader turns each into text first (see reader.go).
+	Images []string
 	// File is a text file the admin attached, or nil.
 	File *File
 	// People maps person tokens from earlier answers back to names, so tokens
@@ -120,7 +121,8 @@ type Step struct {
 	// Chart is how the answer asked for this result to be drawn, if at all.
 	Chart *Chart `json:"chart,omitempty"`
 
-	proposal *Proposal
+	proposal  *Proposal
+	proposals []Proposal
 }
 
 // maxProposals bounds the cards one answer can carry: enough to give out maps to
@@ -262,33 +264,41 @@ func Ask(ctx context.Context, chat Responder, s Scope, req Request) (Response, e
 	source.WriteString(req.Question + "\n")
 
 	resp := Response{Steps: []Step{}, Suggestions: []string{}, Proposals: []Proposal{}}
-	if req.Image != "" {
-		seen, r, err := readImage(ctx, chat, req.Question, req.Image)
-		if r != nil {
-			resp.PromptTokens += r.Usage.InputTokens
-			resp.CompletionTokens += r.Usage.OutputTokens
-			resp.CachedTokens += r.Usage.InputTokensDetails.CachedTokens
+	if len(req.Images) > 0 {
+		readings, replies, err := readImages(ctx, chat, req.Question, req.Images)
+		for _, r := range replies {
+			if r != nil {
+				resp.PromptTokens += r.Usage.InputTokens
+				resp.CompletionTokens += r.Usage.OutputTokens
+				resp.CachedTokens += r.Usage.InputTokensDetails.CachedTokens
+			}
 		}
 		if err != nil {
 			return resp, err
 		}
-		step := seen.step()
-		resp.Steps = append(resp.Steps, step)
-		if req.OnStep != nil {
-			req.OnStep(step)
+		for i, seen := range readings {
+			step := seen.step()
+			resp.Steps = append(resp.Steps, step)
+			if req.OnStep != nil {
+				req.OnStep(step)
+			}
+			// Given to the model as a function's result, where every other piece of
+			// outside text arrives, so writing in the photo carries no more weight
+			// than a note on a home.
+			note := seen.forModel(s.mask, people, i+1, len(readings))
+			callID := fmt.Sprintf("%s_%d", readImageCallID, i+1)
+			output := responses.ResponseInputItemParamOfFunctionCallOutput(note)
+			output.OfFunctionCallOutput.CallID = param.NewOpt(callID)
+			input = append(input, responses.ResponseInputItemParamOfFunctionCall("{}", callID, readImageStep), output)
+			source.WriteString(note + "\n")
 		}
-		// Given to the model as a function's result, where every other piece of
-		// outside text arrives, so writing in the photo carries no more weight
-		// than a note on a home.
-		note := seen.forModel(s.mask, people)
-		output := responses.ResponseInputItemParamOfFunctionCallOutput(note)
-		output.OfFunctionCallOutput.CallID = param.NewOpt(readImageCallID)
-		input = append(input, responses.ResponseInputItemParamOfFunctionCall("{}", readImageCallID, readImageStep), output)
-		source.WriteString(note + "\n")
 	}
 	maxTokens, callTimeout := maxAnswerTokens, modelCallTimeout
 	rows := 0
 	if req.File != nil {
+		// Excel for Mac can end lines with a bare CR.
+		req.File.Text = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(req.File.Text)
+		s.File = req.File
 		rows = req.File.rows()
 		step := fileStep(*req.File, rows)
 		resp.Steps = append(resp.Steps, step)
@@ -345,6 +355,7 @@ func Ask(ctx context.Context, chat Responder, s Scope, req Request) (Response, e
 	}
 
 	var final *responses.Response
+	imported := map[string]bool{}
 	for round := 0; ; round++ {
 		r, err := call(round < maxRounds-1)
 		if err != nil {
@@ -368,6 +379,7 @@ func Ask(ctx context.Context, chat Responder, s Scope, req Request) (Response, e
 				// days" is true of a query it made with 90.
 				source.WriteString(tc.Arguments + "\n")
 				s.seen = source.String()
+				s.cardsShown = len(resp.Proposals) - len(imported)
 				step, out, err := runTool(s, people, tc.Name, tc.Arguments)
 				if err != nil {
 					return resp, err
@@ -381,6 +393,15 @@ func Ask(ctx context.Context, chat Responder, s Scope, req Request) (Response, e
 						refusal, _ := json.Marshal(map[string]string{"error": step.Error + "; tell the admin to ask again for the rest"})
 						out = string(refusal)
 					}
+				}
+				if len(step.proposals) > 0 {
+					// Importing again, with better columns, replaces the first try's cards.
+					resp.Proposals = slices.DeleteFunc(resp.Proposals, func(p Proposal) bool { return imported[p.ID] })
+					clear(imported)
+					for _, p := range step.proposals {
+						imported[p.ID] = true
+					}
+					resp.Proposals = append(resp.Proposals, step.proposals...)
 				}
 				resp.Steps = append(resp.Steps, step)
 				if step.Error == (needLocationError{}).Error() {
@@ -398,7 +419,9 @@ func Ask(ctx context.Context, chat Responder, s Scope, req Request) (Response, e
 		}
 	}
 
-	fileWarning(resp.Proposals, rows)
+	if len(imported) == 0 {
+		fileWarning(resp.Proposals, rows)
+	}
 	answer, err := parseAnswer(final.OutputText())
 	if err != nil {
 		return resp, err
@@ -504,6 +527,10 @@ func runTool(s Scope, people *pseudonyms, name, rawArgs string) (Step, string, e
 		step.proposal = p
 		return step, proposalView(*p), nil
 	}
+	for i := range result.Proposals {
+		fillProposal(&result.Proposals[i], name)
+	}
+	step.proposals = result.Proposals
 	localizeRows(&result, s.Locale)
 	if result.Total == 0 {
 		// Only listings truncate; a single-record result such as map_details
@@ -570,7 +597,7 @@ func modelView(r Result, tool Tool, mask nameMask, people *pseudonyms) string {
 		rows[i] = values
 	}
 	out, _ := json.Marshal(map[string]any{
-		"columns": r.Columns, "rows": rows, "total_rows": r.Total, "rows_shown": len(rows), "note": r.Note,
+		"columns": r.Columns, "rows": rows, "total_rows": r.Total, "rows_shown": len(rows), "note": mask.apply(r.Note, people),
 	})
 	return string(out)
 }

@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,9 +23,29 @@ type scriptedChat struct {
 	t       *testing.T
 	replies []string
 	calls   []responses.ResponseNewParams
+	// read, when set, answers the photo reader for each photo instead of the
+	// replies, since readers run at once and in no set order.
+	read func(image string) (string, error)
+	mu   sync.Mutex
 }
 
+var photoInRequest = regexp.MustCompile(`data:image/[a-z]+;base64,[A-Za-z0-9+/=]+`)
+
 func (c *scriptedChat) Respond(_ context.Context, params responses.ResponseNewParams, onText func(string)) (*responses.Response, error) {
+	if c.read != nil && params.Instructions.Value == readerPrompt {
+		raw, _ := json.Marshal(params)
+		reply, err := c.read(photoInRequest.FindString(string(raw)))
+		if err != nil {
+			return nil, err
+		}
+		var r responses.Response
+		if err := json.Unmarshal([]byte(reply), &r); err != nil {
+			c.t.Errorf("bad scripted reading: %v", err)
+		}
+		return &r, nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.calls = append(c.calls, params)
 	if len(c.replies) == 0 {
 		c.t.Fatalf("unexpected model call %d", len(c.calls))

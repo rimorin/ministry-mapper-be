@@ -82,7 +82,8 @@ var toolGuides = []guide{
 	{"propose_report_email", areaMessages, "Email you the activity report", []string{"Email me the report"}, false},
 
 	{"propose_territory_create", areaSetup, "Make a new territory, with or without maps", []string{"Create territory T09 called Woodlands Ring"}, false},
-	{"propose_maps_create", areaSetup, "Add new maps to a territory, many at once or from a file", []string{"Add Blk 701 to {territory}, floors 1 to 12, units 01 to 08", "Make the maps in this file in {territory}"}, false},
+	{"propose_maps_create", areaSetup, "Add new maps to a territory, many at once", []string{"Add Blk 701 to {territory}, floors 1 to 12, units 01 to 08"}, false},
+	{"propose_file_import", areaSetup, "Set up territories and maps from a spreadsheet saved as CSV, a whole congregation at once", []string{"Create the territories and maps in this file", "Add the maps in this file to {territory}"}, false},
 	{"propose_maps_edit", areaSetup, "Make the same change to many maps: floors, units, territory, names or locations", []string{"Add a floor on top of every block in {territory}", "Set the locations of the maps in {territory} from this file"}, false},
 	{"propose_rename", areaSetup, "Rename a map or a territory", []string{"Rename {map} to Block 412"}, false},
 	{"propose_territory_code", areaSetup, "Change a territory's code", []string{"Change {territory}'s code to W05"}, false},
@@ -144,7 +145,8 @@ var guideNote = fmt.Sprintf("These are what the asker's role allows. Ask in your
 	"can be undone from the card for %d minutes, but not resets, taking back links or emails. The assistant never "+
 	"deletes territories, maps, floors or units, which administrators delete on the app's own screens, and "+
 	"cannot set a change for later. One answer holds up to %d "+
-	"cards, and a card up to %d new or changed maps. A question can carry a photo, such as a building's directory, "+
-	"or one CSV, TSV, TXT or JSON file of up to %d KB: save a spreadsheet as CSV first. Name a territory by its "+
-	"code, such as T01, and a map by its name. In the examples, [name] is a person's name.",
-	undoMinutes, maxProposals, maxNewMaps, MaxFileBytes/1000)
+	"cards (%d when setting up maps from a file), and a card up to %d new or changed maps. A question can carry up to %d "+
+	"photos, such as a building's letterboxes in parts, or one CSV, TSV, TXT or JSON file of up to %d MB: save a spreadsheet as "+
+	"CSV first. Name a territory by its code, such as T01, and a map by its name. In the examples, [name] is a "+
+	"person's name.",
+	undoMinutes, maxProposals, maxImportCards, maxNewMaps, MaxImages, MaxFileBytes/1_000_000)

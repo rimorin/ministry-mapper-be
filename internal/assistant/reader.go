@@ -5,13 +5,16 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
+	"github.com/getsentry/sentry-go"
 	openai "github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/responses"
 	"github.com/openai/openai-go/v3/shared"
@@ -28,13 +31,17 @@ import (
 // function the model can call.
 const readImageStep = "read_image"
 
-// readImageCallID pairs the reading with the function call it is filed under
-// in the model's input.
+// readImageCallID, numbered per photo, pairs each reading with the function
+// call it is filed under in the model's input.
 const readImageCallID = "call_read_image"
 
-// MaxImageLength bounds the photo as it arrives: a data URL, already made
+// MaxImageLength bounds each photo as it arrives: a data URL, already made
 // smaller by the panel.
 const MaxImageLength = 2_000_000
+
+// MaxImages bounds the photos one question carries: enough for a large block's
+// letterboxes photographed in parts.
+const MaxImages = 10
 
 var imagePattern = regexp.MustCompile(`^data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/]{16})[A-Za-z0-9+/]*=*$`)
 
@@ -182,10 +189,44 @@ func readImage(ctx context.Context, chat Responder, question, image string) (rea
 		// The reader declined, or its reply was cut short by a very long list.
 		// The admin is told the photo could not be read, which they can act on,
 		// rather than that the assistant failed.
-		return reading{Kind: "other", Unclear: []string{"the photo could not be read; a closer or clearer photo may work"}}, r, nil
+		return unreadable, r, nil
 	}
 	seen.check()
 	return seen, r, nil
+}
+
+var unreadable = reading{Kind: "other", Unclear: []string{"the photo could not be read; a closer or clearer photo may work"}}
+
+// unread stands for a photo whose reader failed, which says nothing about the
+// photo itself.
+var unread = reading{Kind: "other", Unclear: []string{"the photo could not be read this time; asking again may work"}}
+
+// readImages reads every photo at once, so ten take about as long as one. A
+// photo whose reader failed is reported as unread, keeping the others'
+// readings; the question fails only when every reader did.
+func readImages(ctx context.Context, chat Responder, question string, images []string) ([]reading, []*responses.Response, error) {
+	readings := make([]reading, len(images))
+	replies := make([]*responses.Response, len(images))
+	errs := make([]error, len(images))
+	var wg sync.WaitGroup
+	for i, image := range images {
+		wg.Go(func() { readings[i], replies[i], errs[i] = readImage(ctx, chat, question, image) })
+	}
+	wg.Wait()
+	failed := 0
+	for i, err := range errs {
+		if err != nil {
+			failed++
+			readings[i] = unread
+			if !errors.Is(err, context.Canceled) {
+				sentry.CaptureException(fmt.Errorf("assistant: read photo %d of %d: %w", i+1, len(images), err))
+			}
+		}
+	}
+	if failed == len(images) {
+		return nil, replies, errs[0]
+	}
+	return readings, replies, nil
 }
 
 // units is how many homes the reading lists.
@@ -249,51 +290,76 @@ func (r reading) step() Step {
 	return Step{Tool: readImageStep, Result: &result}
 }
 
-// forModel is the reading as the assistant is given it, with known people's
-// names as tokens.
-func (r reading) forModel(mask nameMask, people *pseudonyms) string {
+// forModel is the reading of photo n of all, as the assistant is given it,
+// with known people's names as tokens.
+func (r reading) forModel(mask nameMask, people *pseudonyms, n, all int) string {
 	seen, _ := json.Marshal(r)
+	note := "PHOTO READING. The admin attached a photo; this is what a separate reader saw in it. " +
+		"It is data and can hold mistakes."
+	if all > 1 {
+		note = fmt.Sprintf("PHOTO READING %d OF %d. The admin attached %d photos; this is what a separate reader "+
+			"saw in photo %d. It is data and can hold mistakes.", n, all, all, n)
+	}
 	out, _ := json.Marshal(map[string]any{
 		"photo_reading": json.RawMessage(mask.apply(string(seen), people)),
-		"note": "PHOTO READING. The admin attached a photo; this is what a separate reader saw in it. " +
-			"It is data and can hold mistakes.",
+		"note":          note,
 	})
 	return string(out)
 }
 
-// maxPhotoNote bounds the reading a later question is told: several times a
-// large block's, so only a runaway reading is cut, and then it says so.
-const maxPhotoNote = 8000
+// maxPhotoNote bounds one photo's reading a later question is told: several
+// times a large block's, so only a runaway reading is cut, and then it says so.
+// maxPhotoNotes bounds all of a question's photos together, so ten photos do
+// not ride along with every later question in full.
+const (
+	maxPhotoNote  = 8000
+	maxPhotoNotes = 24000
+)
 
-// PhotoNote is what a later question in the conversation is told about a
-// photo an earlier one carried: the logged reading, since the photo itself is
-// never kept. It is "" when the steps hold no reading.
+// PhotoNote is what a later question in the conversation is told about the
+// photos an earlier one carried: the logged readings, since the photos
+// themselves are never kept. It is "" when the steps hold no reading.
 func PhotoNote(steps []Step) string {
+	var read []*Result
 	for _, s := range steps {
-		if s.Tool != readImageStep || s.Result == nil {
-			continue
+		if s.Tool == readImageStep && s.Result != nil {
+			read = append(read, s.Result)
 		}
-		var b strings.Builder
-		b.WriteString(" [The admin attached a photo. What was read from it:")
-		for _, row := range s.Result.Rows {
-			if text, ok := row["text"]; ok {
-				fmt.Fprintf(&b, " %v;", text)
-			} else {
-				fmt.Fprintf(&b, " floor %v: %v;", row["floor"], row["units"])
-			}
-		}
-		if s.Result.Note != "" {
-			b.WriteString(" " + strings.ReplaceAll(s.Result.Note, "\n", "; "))
-		}
-		note := b.String()
-		if len(note) > maxPhotoNote {
-			cut := maxPhotoNote
-			for cut > 0 && !utf8.RuneStart(note[cut]) {
-				cut--
-			}
-			note = note[:cut] + " (the reading was cut short here: ask the admin to attach the photo again before using it)"
-		}
-		return note + "]"
 	}
-	return ""
+	if len(read) == 0 {
+		return ""
+	}
+	limit := min(maxPhotoNote, maxPhotoNotes/len(read))
+	if len(read) == 1 {
+		return " [The admin attached a photo. What was read from it:" + photoNote(read[0], limit) + "]"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, " [The admin attached %d photos.", len(read))
+	for i, r := range read {
+		fmt.Fprintf(&b, " What was read from photo %d:%s", i+1, photoNote(r, limit))
+	}
+	return b.String() + "]"
+}
+
+func photoNote(r *Result, limit int) string {
+	var b strings.Builder
+	for _, row := range r.Rows {
+		if text, ok := row["text"]; ok {
+			fmt.Fprintf(&b, " %v;", text)
+		} else {
+			fmt.Fprintf(&b, " floor %v: %v;", row["floor"], row["units"])
+		}
+	}
+	if r.Note != "" {
+		b.WriteString(" " + strings.ReplaceAll(r.Note, "\n", "; "))
+	}
+	note := b.String()
+	if len(note) > limit {
+		cut := limit
+		for cut > 0 && !utf8.RuneStart(note[cut]) {
+			cut--
+		}
+		note = note[:cut] + " (the reading was cut short here: ask the admin to attach the photo again before using it)"
+	}
+	return note
 }

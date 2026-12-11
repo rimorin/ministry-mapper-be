@@ -257,7 +257,8 @@ func TestMyAssignments(t *testing.T) {
 			BeforeTestFunc: func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
 				seedPublisherLinks(t, app, e)
 				for _, query := range []string{
-					`UPDATE maps SET progress = 40, aggregates = '{"notDone":5,"notHome":1,"completed":4,"total":10}'`,
+					`UPDATE maps SET progress = 40, aggregates = '{"notDone":5,"notHome":1,"completed":4,"total":10}', coordinates = '{"lat":1.3521,"lng":103.8198}'`,
+					`UPDATE territories SET description = 'Garden Avenue'`,
 					`UPDATE messages SET pinned = 0`,
 					`INSERT INTO messages (id, map, congregation, message, type, pinned, read, created, updated)
 					 SELECT 'testmsgpinned01', id, congregation, 'Skip level 3', 'administrator', 1, 1,
@@ -271,6 +272,7 @@ func TestMyAssignments(t *testing.T) {
 			ExpectedStatus: 200,
 			ExpectedContent: []string{
 				`"not_done":5`, `"not_home":1`, `"total":10`, `"progress":40`, `"pinned":1`,
+				`"territory_name":"Garden Avenue"`, `"coordinates":{"lat":1.3521,"lng":103.8198}`,
 			},
 		},
 		{

@@ -1,0 +1,49 @@
+Territory,Area,Block,Street,Postal code,Floors,Units
+E01,Tampines North,Blk 101,Street 1,460101,2-8,1-4
+E01,Tampines North,Blk 102,Street 1,460102,2-9,1-5
+E01,Tampines North,Blk 103,Street 1,460103,2-10,1-6
+E01,Tampines North,Blk 104,Street 1,460104,2-11,1-4
+E02,Tampines East,Blk 201,Street 2,460201,2-8,1-4
+E02,Tampines East,Blk 202,Street 2,460202,2-9,1-5
+E02,Tampines East,Blk 203,Street 2,460203,2-10,1-6
+E02,Tampines East,Blk 204,Street 2,460204,2-11,1-4
+E03,Simei,Blk 301,Street 3,460301,2-8,1-4
+E03,Simei,Blk 302,Street 3,460302,2-9,1-5
+E03,Simei,Blk 303,Street 3,460303,2-10,1-6
+E03,Simei,Blk 304,Street 3,460304,2-11,1-4
+E04,Bedok North,Blk 401,Street 4,460401,2-8,1-4
+E04,Bedok North,Blk 402,Street 4,460402,2-9,1-5
+E04,Bedok North,Blk 403,Street 4,460403,2-10,1-6
+E04,Bedok North,Blk 404,Street 4,460404,2-11,1-4
+E05,Bedok South,Blk 501,Street 5,460501,2-8,1-4
+E05,Bedok South,Blk 502,Street 5,460502,2-9,1-5
+E05,Bedok South,Blk 503,Street 5,460503,2-10,1-6
+E05,Bedok South,Blk 504,Street 5,460504,2-11,1-4
+E06,Chai Chee,Blk 601,Street 6,460601,2-8,1-4
+E06,Chai Chee,Blk 602,Street 6,460602,2-9,1-5
+E06,Chai Chee,Blk 603,Street 6,460603,2-10,1-6
+E06,Chai Chee,Blk 604,Street 6,460604,2-11,1-4
+E07,Pasir Ris West,Blk 701,Street 7,460701,2-8,1-4
+E07,Pasir Ris West,Blk 702,Street 7,460702,2-9,1-5
+E07,Pasir Ris West,Blk 703,Street 7,460703,2-10,1-6
+E07,Pasir Ris West,Blk 704,Street 7,460704,2-11,1-4
+E08,Pasir Ris East,Blk 801,Street 8,460801,2-8,1-4
+E08,Pasir Ris East,Blk 802,Street 8,460802,2-9,1-5
+E08,Pasir Ris East,Blk 803,Street 8,460803,2-10,1-6
+E08,Pasir Ris East,Blk 804,Street 8,460804,2-11,1-4
+E09,Loyang,Blk 901,Street 9,460901,2-8,1-4
+E09,Loyang,Blk 902,Street 9,460902,2-9,1-5
+E09,Loyang,Blk 903,Street 9,460903,2-10,1-6
+E09,Loyang,Blk 904,Street 9,460904,2-11,1-4
+E10,Changi Village,Blk 1001,Street 10,461001,2-8,1-4
+E10,Changi Village,Blk 1002,Street 10,461002,2-9,1-5
+E10,Changi Village,Blk 1003,Street 10,461003,2-10,1-6
+E10,Changi Village,Blk 1004,Street 10,461004,2-11,1-4
+E11,Siglap,Blk 1101,Street 11,461101,2-8,1-4
+E11,Siglap,Blk 1102,Street 11,461102,2-9,1-5
+E11,Siglap,Blk 1103,Street 11,461103,2-10,1-6
+E11,Siglap,Blk 1104,Street 11,461104,2-11,1-4
+E12,Kembangan,Blk 1201,Street 12,461201,2-8,1-4
+E12,Kembangan,Blk 1202,Street 12,461202,2-9,1-5
+E12,Kembangan,Blk 1203,Street 12,461203,2-10,1-6
+E12,Kembangan,Blk 1204,Street 12,461204,2-11,1-4

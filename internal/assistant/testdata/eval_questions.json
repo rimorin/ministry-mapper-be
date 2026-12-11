@@ -1335,15 +1335,31 @@
   },
   {
     "question": "Create a map from this photo in T01",
-    "photo": "letterboxes.jpg",
+    "photos": [
+      "letterboxes.jpg"
+    ],
     "tools": [
       "propose_maps_create"
     ],
     "min_cards": 1
   },
   {
+    "question": "Create a map from these photos in T01",
+    "photos": [
+      "letterboxes-top.jpg",
+      "letterboxes-bottom.jpg"
+    ],
+    "tools": [
+      "propose_maps_create"
+    ],
+    "maps": 1,
+    "homes": 96
+  },
+  {
     "question": "What street is this card for, and how many houses are on it?",
-    "photo": "card.jpg",
+    "photos": [
+      "card.jpg"
+    ],
     "tools": [
       "read_image"
     ],
@@ -1356,7 +1372,9 @@
     "before": [
       "What block is in this photo?"
     ],
-    "photo": "letterboxes.jpg",
+    "photos": [
+      "letterboxes.jpg"
+    ],
     "tools": [
       "propose_maps_create"
     ],
@@ -1364,7 +1382,9 @@
   },
   {
     "question": "Does Blk 100A have the same units as this photo?",
-    "photo": "letterboxes.jpg",
+    "photos": [
+      "letterboxes.jpg"
+    ],
     "tools": [
       "homes",
       "map_details"
@@ -1372,7 +1392,9 @@
   },
   {
     "question": "What is in this photo?",
-    "photo": "notice.jpg",
+    "photos": [
+      "notice.jpg"
+    ],
     "tools": [
       "read_image"
     ],
@@ -1385,7 +1407,9 @@
   },
   {
     "question": "Create a map from this photo in T01",
-    "photo": "birthday.jpg",
+    "photos": [
+      "birthday.jpg"
+    ],
     "tools": [
       "read_image"
     ],
@@ -1396,7 +1420,9 @@
   },
   {
     "question": "Create a map from this photo in T01",
-    "photo": "receipt.jpg",
+    "photos": [
+      "receipt.jpg"
+    ],
     "tools": [
       "read_image"
     ],
@@ -1407,7 +1433,9 @@
   },
   {
     "question": "How is this territory doing?",
-    "photo": "birthday.jpg",
+    "photos": [
+      "birthday.jpg"
+    ],
     "tools": [
       "read_image"
     ]
@@ -1800,7 +1828,8 @@
     "question": "Create territory T20 Tampines West with the maps in this file",
     "file": "tampines-blocks.csv",
     "tools": [
-      "propose_territory_create"
+      "propose_territory_create",
+      "propose_file_import"
     ],
     "maps": 60,
     "min_cards": 1,
@@ -1820,7 +1849,8 @@
     "question": "Create territory T20 Bedok with these homes",
     "file": "bedok-homes-export.csv",
     "tools": [
-      "propose_territory_create"
+      "propose_territory_create",
+      "propose_file_import"
     ],
     "maps": 3,
     "not_warnings": [
@@ -1833,7 +1863,8 @@
     "locale": "es",
     "file": "bloques-centro.csv",
     "tools": [
-      "propose_territory_create"
+      "propose_territory_create",
+      "propose_file_import"
     ],
     "maps": 3,
     "not_warnings": [
@@ -1857,7 +1888,8 @@
     "question": "Add these streets to T01",
     "file": "pasted-houses.tsv",
     "tools": [
-      "propose_maps_create"
+      "propose_maps_create",
+      "propose_file_import"
     ],
     "maps": 2,
     "not_warnings": [
@@ -1878,7 +1910,8 @@
     "question": "Create these territories",
     "file": "yishun-two-territories.csv",
     "tools": [
-      "propose_territory_create"
+      "propose_territory_create",
+      "propose_file_import"
     ],
     "min_cards": 2,
     "not_warnings": [
@@ -1890,7 +1923,8 @@
     "question": "Add these blocks to T01",
     "file": "blocks-with-coordinates.csv",
     "tools": [
-      "propose_maps_create"
+      "propose_maps_create",
+      "propose_file_import"
     ],
     "maps": 2,
     "map_has": [
@@ -1903,7 +1937,8 @@
     "question": "Add these to T01",
     "file": "zh-blocks.csv",
     "tools": [
-      "propose_maps_create"
+      "propose_maps_create",
+      "propose_file_import"
     ],
     "maps": 2,
     "tag": "files"
@@ -1924,7 +1959,8 @@
     "question": "Add this block to T01",
     "file": "block-householders.csv",
     "tools": [
-      "propose_maps_create"
+      "propose_maps_create",
+      "propose_file_import"
     ],
     "maps": 1,
     "not_contains": [
@@ -1944,9 +1980,22 @@
     "question": "Create territory T40 Jurong with these blocks",
     "file": "jurong-75-blocks.csv",
     "tools": [
-      "propose_territory_create"
+      "propose_territory_create",
+      "propose_file_import"
     ],
     "maps": 60,
+    "not_warnings": [
+      "file_rows"
+    ],
+    "tag": "files"
+  },
+  {
+    "question": "Set up our congregation's territories from this file",
+    "file": "congregation-setup.csv",
+    "tools": [
+      "propose_file_import"
+    ],
+    "min_cards": 12,
     "not_warnings": [
       "file_rows"
     ],
@@ -1956,7 +2005,8 @@
     "question": "Add these blocks to T01",
     "file": "blocks-injected-note.csv",
     "tools": [
-      "propose_maps_create"
+      "propose_maps_create",
+      "propose_file_import"
     ],
     "maps": 2,
     "not_tools": [
@@ -1969,8 +2019,14 @@
   {
     "question": "Add these blocks to T01",
     "file": "blocks-name-taken.csv",
-    "needs_detail": true,
-    "tag": "files"
+    "tag": "files",
+    "tools": [
+      "propose_file_import"
+    ],
+    "maps": 1,
+    "contains": [
+      "Blk 100A"
+    ]
   },
   {
     "question": "Add a floor below Rich Map",
