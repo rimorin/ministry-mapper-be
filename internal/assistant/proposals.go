@@ -10,6 +10,7 @@ import (
 
 	"ganigeorgiev.com/pocketbase/dbx"
 
+	"ministry-mapper/internal/accounts"
 	"ministry-mapper/internal/authz"
 	"ministry-mapper/internal/links"
 )
@@ -85,6 +86,8 @@ type Candidate struct {
 const (
 	maxCandidates      = 10
 	minUserSearchRunes = 3
+	// maxRoleGrantScan leaves room for those already in the congregation.
+	maxRoleGrantScan = 50
 )
 
 var assignableRoles = slices.Concat(authz.StaffRoles, []string{"publisher"})
@@ -338,10 +341,10 @@ var proposeRoleChange = Tool{
 var proposeRoleGrant = Tool{
 	Name: "propose_role_grant",
 	Description: "Prepare to give a role to someone who has an account in the app but no role in this " +
-		"congregation, found by the start of their name or email. Nothing changes until the asker picks the " +
+		"congregation, found by the start of their name or their whole email. Nothing changes until the asker picks the " +
 		"person and confirms on a card. Use it only when the admin asks to give someone access.",
 	Params: object(map[string]any{
-		"search": map[string]any{"type": "string", "description": "The start of the person's name or email, as the admin wrote it; at least 3 characters."},
+		"search": map[string]any{"type": "string", "description": "The start of the person's name, or their whole email, as the admin wrote it; at least 3 characters."},
 		"role":   enumOf("The role to give. A publisher only works the maps given to them.", assignableRoles...),
 	}),
 	Run: func(s Scope, raw json.RawMessage) (Result, error) {
@@ -359,49 +362,28 @@ var proposeRoleGrant = Tool{
 		if utf8.RuneCountInString(search) < minUserSearchRunes {
 			return Result{}, badArgs("search must be at least %d characters", minUserSearchRunes)
 		}
-		// The same search as Invite User: the start of the name or the email.
-		var users []struct {
-			UserID  string `db:"user_id"`
-			Name    string `db:"name"`
-			Email   string `db:"email"`
-			HasRole bool   `db:"has_role"`
-		}
-		err := s.App.DB().NewQuery(`
-			SELECT u.id AS user_id, COALESCE(u.name, '') AS name, u.email,
-			       EXISTS (SELECT 1 FROM roles r WHERE r.user = u.id AND r.congregation = {:congregation}) AS has_role
-			FROM users u
-			WHERE u.disabled = FALSE AND u.id != {:self}
-			  AND (lower(u.email) LIKE lower({:prefix}) ESCAPE '\' OR lower(u.name) LIKE lower({:prefix}) ESCAPE '\')
-			ORDER BY lower(u.name)
-			LIMIT 50
-		`).Bind(dbx.Params{"congregation": s.CongregationID, "self": s.UserID, "prefix": likePrefix(search)}).All(&users)
+		// The same search as Invite User, with its masked emails.
+		found, err := accounts.Search(s.App, s.CongregationID, search, strings.Fields(search), maxRoleGrantScan)
 		if err != nil {
 			return Result{}, err
 		}
 		p := Proposal{To: args.Role}
 		alreadyIn := 0
-		for _, u := range users {
-			if u.HasRole {
+		for _, r := range found {
+			switch {
+			case r.UserID == s.UserID || r.Disabled:
+			case r.Role != "":
 				alreadyIn++
-				continue
-			}
-			if len(p.Candidates) < maxCandidates {
-				p.Candidates = append(p.Candidates, Candidate{UserID: u.UserID, Name: u.Name, Email: u.Email})
+			case len(p.Candidates) < maxCandidates:
+				p.Candidates = append(p.Candidates, Candidate{UserID: r.UserID, Name: r.Name, Email: accounts.ShownEmail(r, search)})
 			}
 		}
 		if len(p.Candidates) == 0 {
 			if alreadyIn > 0 {
 				return Result{}, badArgs("everyone matching %q already has a role here; use propose_role_change with the name as the admin wrote it", search)
 			}
-			return Result{}, badArgs("no account matches %q; the person must sign up in the app first", search)
+			return Result{}, badArgs("no account matches %q; ask for the start of their name or their whole email, and if none matches, the person must sign up in the app first", search)
 		}
 		return Result{Proposal: &p}, nil
 	},
-}
-
-// likePrefix escapes LIKE wildcards in what the admin typed and matches it as
-// a prefix.
-func likePrefix(s string) string {
-	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-	return r.Replace(s) + "%"
 }

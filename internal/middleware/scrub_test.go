@@ -7,9 +7,9 @@ import (
 
 func TestScrubURL(t *testing.T) {
 	cases := map[string]string{
-		"https://app.example.test/map/abc123def456ghi":                   "https://app.example.test/map/:id",
-		"https://app.example.test/map/abc123def456ghi?x=1#top":           "https://app.example.test/map/:id",
-		"/api/collections/assignments/records/abc123def456ghi?fields=id": "/api/collections/assignments/records/:id",
+		"https://app.example.test/map/1qA4H6QyLtWVO2UCJjvahrWLx":                   "https://app.example.test/map/:id",
+		"https://app.example.test/map/1qA4H6QyLtWVO2UCJjvahrWLx?x=1#top":           "https://app.example.test/map/:id",
+		"/api/collections/assignments/records/1qA4H6QyLtWVO2UCJjvahrWLx?fields=id": "/api/collections/assignments/records/:id",
 		"/api/collections/users/records?filter=email%3D%22a%40b.test%22": "/api/collections/users/records",
 		"/auth/callback?code=secret&state=s&name=Someone":                "/auth/callback",
 		"/map/add":              "/map/add",
@@ -24,9 +24,9 @@ func TestScrubURL(t *testing.T) {
 }
 
 func TestScrubbedRequestDropsLinkIDAndQuery(t *testing.T) {
-	req := httptest.NewRequest("GET", "/api/collections/assignments/records/abc123def456ghi?filter=secret", nil)
-	req.Header.Set("link-id", "abc123def456ghi")
-	req.Header.Set("Referer", "https://app.example.test/map/abc123def456ghi?x=1")
+	req := httptest.NewRequest("GET", "/api/collections/assignments/records/1qA4H6QyLtWVO2UCJjvahrWLx?filter=secret", nil)
+	req.Header.Set("link-id", "1qA4H6QyLtWVO2UCJjvahrWLx")
+	req.Header.Set("Referer", "https://app.example.test/map/1qA4H6QyLtWVO2UCJjvahrWLx?x=1")
 	req.Header.Set("User-Agent", "test")
 
 	clean := scrubbedRequest(req)

@@ -922,6 +922,23 @@ func TestAssistantFeedback(t *testing.T) {
 			ExpectedContent: []string{`"status":404`},
 		},
 		{
+			Name:    "a question whose conversation was deleted cannot be rated",
+			Method:  http.MethodPost,
+			URL:     "/assistant/feedback",
+			Body:    body(map[string]any{"rating": 1}),
+			Headers: jsonHeaders(adminToken),
+			BeforeTestFunc: func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
+				asked(t, app, e)
+				if _, err := app.DB().NewQuery(`UPDATE assistant_questions SET question = '' WHERE id = {:id}`).
+					Bind(dbx.Params{"id": question}).Execute(); err != nil {
+					t.Fatal(err)
+				}
+			},
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  404,
+			ExpectedContent: []string{`"status":404`},
+		},
+		{
 			Name:            "a rating outside -1 to 1 is refused",
 			Method:          http.MethodPost,
 			URL:             "/assistant/feedback",
@@ -1129,7 +1146,7 @@ func TestAssistantConversations(t *testing.T) {
 			ExpectedContent: []string{`"status":400`},
 		},
 		{
-			Name:           "deleting a conversation deletes its questions",
+			Name:           "deleting a conversation empties its questions but keeps them for the day's limits",
 			Method:         http.MethodPost,
 			URL:            "/assistant/history",
 			Body:           body(map[string]any{"action": "delete", "conversation": "testconvadmin01"}),
@@ -1142,7 +1159,12 @@ func TestAssistantConversations(t *testing.T) {
 					t.Error("the conversation is still there")
 				}
 				if n := count(t, app, `SELECT COUNT(*) AS n FROM assistant_questions WHERE conversation = 'testconvadmin01'`); n != 0 {
-					t.Errorf("%d of its questions are still there", n)
+					t.Errorf("%d of its questions are still in it", n)
+				}
+				if n := count(t, app, `SELECT COUNT(*) AS n FROM assistant_questions
+					WHERE id IN ('testqconvadmin1', 'testqconvadmin2') AND question = '' AND answer = ''
+					  AND cards IS NULL AND steps IS NULL AND view IS NULL`); n != 2 {
+					t.Errorf("%d of its 2 questions were kept and emptied", n)
 				}
 				if n := count(t, app, `SELECT COUNT(*) AS n FROM assistant_questions WHERE id = 'testqconvreadr1'`); n != 1 {
 					t.Error("another user's question went too")

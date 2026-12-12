@@ -113,6 +113,20 @@ func init() {
 			}
 		}
 
+		// initial_admin_usr already made it when PB_ADMIN_EMAIL names it.
+		if _, err := app.FindAuthRecordByEmail(core.CollectionNameSuperusers, "testing_account@ministry-mapper.com"); err != nil {
+			superuserCol, err := app.FindCollectionByNameOrId(core.CollectionNameSuperusers)
+			if err != nil {
+				return fmt.Errorf("find superusers: %w", err)
+			}
+			superuser := core.NewRecord(superuserCol)
+			superuser.Set("email", "testing_account@ministry-mapper.com")
+			superuser.SetPassword("Test1234!")
+			if err := app.Save(superuser); err != nil {
+				return fmt.Errorf("save superuser: %w", err)
+			}
+		}
+
 		// -------------------------------------------------------------------
 		// Roles
 		// -------------------------------------------------------------------
