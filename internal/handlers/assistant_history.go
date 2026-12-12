@@ -110,8 +110,17 @@ func HandleAssistantHistory(c *core.RequestEvent, app core.App) error {
 		}
 		return c.NoContent(204)
 	default:
-		// Its questions go with it (cascade delete on assistant_questions.conversation).
-		if err := app.Delete(conversation); err != nil {
+		// Its questions are emptied and kept apart from it, not deleted, so they
+		// still count toward the day's limits; the cleanup job removes them.
+		err := app.RunInTransaction(func(tx core.App) error {
+			if _, err := tx.DB().NewQuery(`UPDATE assistant_questions
+				SET conversation = '', question = '', answer = '', cards = NULL, steps = NULL, view = NULL
+				WHERE conversation = {:conversation}`).Bind(dbx.Params{"conversation": conversation.Id}).Execute(); err != nil {
+				return err
+			}
+			return tx.Delete(conversation)
+		})
+		if err != nil {
 			return newServerError(err)
 		}
 		return c.NoContent(204)

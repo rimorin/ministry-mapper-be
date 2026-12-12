@@ -87,7 +87,8 @@ func HandleAssistantFeedback(c *core.RequestEvent, app core.App) error {
 	// two reports at once would otherwise each save over the other's.
 	err := app.RunInTransaction(func(tx core.App) error {
 		record, err := tx.FindRecordById("assistant_questions", req.Question)
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && record.GetString("user") != c.Auth.Id) {
+		// An empty question is one whose conversation was deleted.
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && (record.GetString("user") != c.Auth.Id || record.GetString("question") == "")) {
 			return apis.NewNotFoundError("Question not found", nil)
 		}
 		if err != nil {
