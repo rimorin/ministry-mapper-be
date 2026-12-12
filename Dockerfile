@@ -2,7 +2,7 @@
 # Uses golang alpine as base image for smaller size.
 # Must match the `go 1.27.5` in go.mod -- an older toolchain downloads 1.27.5 at
 # build time instead of compiling with what's in the image.
-FROM golang:1.27.5-alpine AS builder
+FROM golang:1.27.5-alpine3.25 AS builder
 
 # Metadata and version information
 LABEL maintainer="John Eric"
@@ -44,9 +44,8 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     -o main .
 
 # Stage 2: Create the minimal runtime image.
-# 3.24 is what golang:1.27.0-alpine is built on, so both stages resolve to the
-# same Alpine.
-FROM alpine:3.24
+# Same Alpine as the builder stage.
+FROM alpine:3.25
 
 # Install tzdata for time zone support and curl for healthchecks
 RUN apk add --no-cache tzdata curl
@@ -61,7 +60,7 @@ COPY --from=builder /app/main .
 COPY --from=builder /app/templates ./templates
 
 # Used by docker-entrypoint.sh to restore data.db on a new server
-COPY --from=litestream/litestream:0.5.18 /usr/local/bin/litestream /usr/local/bin/litestream
+COPY --from=litestream/litestream:0.5.20 /usr/local/bin/litestream /usr/local/bin/litestream
 COPY --chmod=755 docker-entrypoint.sh ./
 
 # Document that the container listens on port 8080
