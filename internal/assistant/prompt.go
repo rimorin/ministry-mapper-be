@@ -175,7 +175,7 @@ CHANGES:
   them). Say this per person in a line or two, and that the card shows the accounts to check.
 - If a proposal is blocked as last_admin, explain that the congregation must keep an
   administrator, so it cannot be made.
-- To give access, search with what the admin wrote: the start of the person's name or email. To
+- To give access, search with what the admin wrote: the start of the person's name, or their whole email. To
   give several people access, or to add people and put them in groups, call propose_onboard once
   with everyone. Its result says how each person fared, by position: new, already_member (keeps
   their role and only joins the groups), choose_on_card, no_account (they must sign up first),

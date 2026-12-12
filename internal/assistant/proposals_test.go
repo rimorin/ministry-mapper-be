@@ -154,12 +154,21 @@ func TestProposeRoleGrant(t *testing.T) {
 		t.Fatalf("proposal = %+v", p)
 	}
 
-	byEmail := propose(t, s, proposeRoleGrant, `{"search": "xcong@", "role": "read_only"}`)
+	// Another congregation's people show masked emails, as in Invite User.
+	for _, c := range p.Candidates {
+		if !strings.Contains(c.Email, "•••@") {
+			t.Errorf("%s's email is shown in full: %q", c.Name, c.Email)
+		}
+	}
+
+	byEmail := propose(t, s, proposeRoleGrant, `{"search": "xcong@beta.test", "role": "read_only"}`)
 	if len(byEmail.Candidates) != 1 || byEmail.Candidates[0].Email != "xcong@beta.test" {
 		t.Fatalf("by email = %+v", byEmail.Candidates)
 	}
+	_, err := proposeRoleGrant.Run(s, json.RawMessage(`{"search": "xcong@", "role": "read_only"}`))
+	wantArgError(t, err, "no account matches")
 
-	_, err := proposeRoleGrant.Run(s, json.RawMessage(`{"search": "Alpha", "role": "read_only"}`))
+	_, err = proposeRoleGrant.Run(s, json.RawMessage(`{"search": "Alpha", "role": "read_only"}`))
 	wantArgError(t, err, "already has a role")
 	_, err = proposeRoleGrant.Run(s, json.RawMessage(`{"search": "Nobody At All", "role": "read_only"}`))
 	wantArgError(t, err, "sign up")
