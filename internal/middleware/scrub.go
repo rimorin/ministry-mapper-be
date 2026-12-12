@@ -7,7 +7,7 @@ import (
 )
 
 // Matches a record id only, so backend routes such as /map/add are untouched.
-var linkIDInPath = regexp.MustCompile(`(/map/|/assignments/records/)[a-z0-9]{15}\b`)
+var linkIDInPath = regexp.MustCompile(`(/map/|/assignments/records/)[A-Za-z0-9]{15,25}\b`)
 
 // ScrubURL drops the query, fragment and any share link id.
 func ScrubURL(raw string) string {
