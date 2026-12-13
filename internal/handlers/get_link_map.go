@@ -83,9 +83,16 @@ func HandleGetLinkMap(c *core.RequestEvent, app core.App) error {
 		FROM assignments a
 		JOIN maps m ON m.id = a.map
 		JOIN congregations c ON c.id = a.congregation
-		WHERE a.id = {:linkId} AND a.expiry_date > datetime('now')
+		WHERE a.id = {:linkId} AND a.expiry_date > datetime('now') AND ` + linkOpensTo + `
 		LIMIT 1
-	`).Bind(dbx.Params{"linkId": linkId}).One(&row); err != nil {
+	`).Bind(dbx.Params{"linkId": linkId, "auth": authID(c.Auth)}).One(&row); err != nil {
+		// A link kept to its accounts says so, for the page to ask for the
+		// right sign-in rather than call the link over.
+		var open int
+		if app.DB().NewQuery(`SELECT COUNT(*) FROM assignments WHERE id = {:linkId} AND accounts_only AND expiry_date > datetime('now')`).
+			Bind(dbx.Params{"linkId": linkId}).Row(&open) == nil && open > 0 {
+			return c.JSON(http.StatusForbidden, map[string]string{"error": "Accounts only"})
+		}
 		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "Unauthorized"})
 	}
 

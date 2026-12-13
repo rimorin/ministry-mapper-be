@@ -15,7 +15,7 @@ func registerGroupHooks(app core.App) {
 	staff := func(auth *core.Record, congId string) bool {
 		return congId != "" && AuthorizeByRole(app, auth.Id, congId)
 	}
-	noLink := func(string) bool { return false }
+	noLink := func(_, _ string) bool { return false }
 
 	app.OnRecordsListRequest("groups").BindFunc(func(e *core.RecordsListRequestEvent) error {
 		congIds := uniqueStrings(extractIdsFromFilter(congIdPattern, e.Request.URL.Query().Get("filter")))

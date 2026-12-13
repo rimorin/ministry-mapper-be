@@ -72,8 +72,8 @@ type MapAggregates struct {
 // the open links in the territory that some of these people still hold. Two
 // things are optional on
 // top, both sent by the assistant's cards: assignees, the members' accounts
-// the link is given to, and leaving coordinates out, for a map picked ahead of
-// time by workload alone.
+// the link is given to (with accounts_only when nobody on it lacks one), and
+// leaving coordinates out, for a map picked ahead of time by workload alone.
 func HandleTerritoryQuicklink(c *core.RequestEvent, app core.App, notify AssigneeNotifierFn) error {
 	requestInfo, _ := c.RequestInfo()
 	data := requestInfo.Body
@@ -187,7 +187,8 @@ func HandleTerritoryQuicklink(c *core.RequestEvent, app core.App, notify Assigne
 			return err
 		}
 
-		link, err = createAssignment(txApp, bestMap.ID, c.Auth, publisher, congregationId, settings.expiryHours, given)
+		accountsOnly, _ := data["accounts_only"].(bool)
+		link, err = createAssignment(txApp, bestMap.ID, c.Auth, publisher, congregationId, settings.expiryHours, given, accountsOnly)
 		if err != nil {
 			return err
 		}
@@ -444,7 +445,7 @@ func getQuicklinkSettings(app core.App, congregationId string) (quicklinkSetting
 }
 
 // createAssignment creates a new assignment record linking a user to a map with expiry.
-func createAssignment(app core.App, mapId string, user *core.Record, publisher, congId string, expiryHours float64, assignees []string) (*core.Record, error) {
+func createAssignment(app core.App, mapId string, user *core.Record, publisher, congId string, expiryHours float64, assignees []string, accountsOnly bool) (*core.Record, error) {
 	collection, err := app.FindCollectionByNameOrId("assignments")
 	if err != nil {
 		return nil, err
@@ -458,6 +459,7 @@ func createAssignment(app core.App, mapId string, user *core.Record, publisher, 
 	assignment.Set("congregation", congId)
 	if len(assignees) > 0 {
 		assignment.Set("assignees", assignees)
+		assignment.Set("accounts_only", accountsOnly)
 	}
 
 	// Multiply before converting: expiry_hours may be fractional.
