@@ -6,10 +6,12 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"ministry-mapper/internal/jobs"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/tests"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 )
 
 func TestDomainHook_LogAssignmentCreatedDeleted(t *testing.T) {
@@ -27,7 +29,7 @@ func TestDomainHook_LogAssignmentCreatedDeleted(t *testing.T) {
 				"map":"testmapalpha01a",
 				"congregation":"testcongalpha01",
 				"publisher":"Test Publisher",
-				"expiry_date":"2099-01-01 00:00:00.000Z",
+				"expiry_date":"` + time.Now().Add(time.Hour).UTC().Format(types.DefaultDateLayout) + `",
 				"type":"normal"
 			}`),
 			Headers: map[string]string{

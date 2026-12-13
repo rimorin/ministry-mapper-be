@@ -7,10 +7,13 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
+
+	"ministry-mapper/internal/links"
 )
 
 // authOrLink authorizes via link-id (if present) or role. Link-id takes precedence.
@@ -1045,6 +1048,24 @@ func RegisterAuthHooks(app core.App) {
 			if !mayHoldLink(app, assignee, congId) {
 				return apis.NewBadRequestError("An assignee is not a member of this congregation", nil)
 			}
+		}
+		return e.Next()
+	})
+	// Whoever holds a link can open its map, so the end date the browser sends
+	// is held to the longest a link of its type may last. It is the longest
+	// any congregation may set, not this one's hours, which a page open since
+	// they changed would not know; the hour's grace covers a phone clock that
+	// runs fast. assignments has no update rule, so a link's end is set here.
+	app.OnRecordCreateRequest("assignments").BindFunc(func(e *core.RecordRequestEvent) error {
+		if e.HasSuperuserAuth() {
+			return e.Next()
+		}
+		limit := links.MaxNormalHours * time.Hour
+		if e.Record.GetString("type") == "personal" {
+			limit = links.MaxPersonalDays * 24 * time.Hour
+		}
+		if e.Record.GetDateTime("expiry_date").Time().After(time.Now().Add(limit + time.Hour)) {
+			return apis.NewBadRequestError("The link lasts too long", nil)
 		}
 		return e.Next()
 	})

@@ -8,10 +8,12 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tests"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 )
 
 func TestAuthHook_MapsListRequest(t *testing.T) {
@@ -544,6 +546,15 @@ func TestAuthHook_AssignmentsCreateRequest(t *testing.T) {
 	}
 
 	assignmentBody := `{"map":"testmapalpha01b","congregation":"testcongalpha01","publisher":"Test Publisher"}`
+	lasting := func(kind string, lasts time.Duration) *strings.Reader {
+		return strings.NewReader(`{"map":"testmapalpha01b","congregation":"testcongalpha01","publisher":"Lasting",` +
+			`"type":"` + kind + `","expiry_date":"` + time.Now().Add(lasts).UTC().Format(types.DefaultDateLayout) + `"}`)
+	}
+	tooLong := func(t testing.TB, app *tests.TestApp, _ *http.Response) {
+		if _, err := app.FindFirstRecordByFilter("assignments", `publisher = "Lasting"`); err == nil {
+			t.Error("a link past its limit was still made")
+		}
+	}
 
 	scenarios := []tests.ApiScenario{
 		{
@@ -606,11 +617,43 @@ func TestAuthHook_AssignmentsCreateRequest(t *testing.T) {
 			},
 		},
 		{
+			Name:            "a normal link may not last past a day",
+			Method:          http.MethodPost,
+			URL:             "/api/collections/assignments/records",
+			Body:            lasting("normal", 26*time.Hour),
+			Headers:         map[string]string{"Content-Type": "application/json", "Authorization": conductorToken},
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  400,
+			ExpectedContent: []string{`"The link lasts too long."`},
+			AfterTestFunc:   tooLong,
+		},
+		{
+			Name:            "a personal link may not last past 240 days",
+			Method:          http.MethodPost,
+			URL:             "/api/collections/assignments/records",
+			Body:            lasting("personal", 241*24*time.Hour),
+			Headers:         map[string]string{"Content-Type": "application/json", "Authorization": conductorToken},
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  400,
+			ExpectedContent: []string{`"The link lasts too long."`},
+			AfterTestFunc:   tooLong,
+		},
+		{
+			Name:            "a personal link may last months",
+			Method:          http.MethodPost,
+			URL:             "/api/collections/assignments/records",
+			Body:            lasting("personal", 239*24*time.Hour),
+			Headers:         map[string]string{"Content-Type": "application/json", "Authorization": conductorToken},
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  200,
+			ExpectedContent: []string{`"Lasting"`},
+		},
+		{
 			Name:   "a link records the caller as its maker, whatever the request says",
 			Method: http.MethodPost,
 			URL:    "/api/collections/assignments/records",
 			Body: strings.NewReader(`{"map":"testmapalpha01b","congregation":"testcongalpha01","user":"testuseralpha01",` +
-				`"publisher":"Named By Request","type":"normal","expiry_date":"2099-01-01 00:00:00.000Z"}`),
+				`"publisher":"Named By Request","type":"normal","expiry_date":"` + time.Now().Add(time.Hour).UTC().Format(types.DefaultDateLayout) + `"}`),
 			Headers: map[string]string{
 				"Content-Type":  "application/json",
 				"Authorization": conductorToken,

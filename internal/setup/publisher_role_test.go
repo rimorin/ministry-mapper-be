@@ -17,6 +17,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tests"
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/subscriptions"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 )
 
 const (
@@ -365,7 +366,7 @@ func TestAssignmentCreate_Assignee(t *testing.T) {
 		raw, _ := json.Marshal(map[string]any{
 			"map": "testmapalpha01a", "congregation": "testcongalpha01", "user": "testuseralpha02",
 			"assignees": assignees, "type": "normal", "publisher": "Alpha Publisher",
-			"expiry_date": "2099-01-01 00:00:00.000Z",
+			"expiry_date": time.Now().Add(time.Hour).UTC().Format(types.DefaultDateLayout),
 		})
 		return strings.NewReader(string(raw))
 	}

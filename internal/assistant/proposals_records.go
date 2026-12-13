@@ -2,17 +2,19 @@ package assistant
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"unicode/utf8"
 
 	"ganigeorgiev.com/pocketbase/dbx"
+
+	"ministry-mapper/internal/links"
 )
 
 const (
 	maxNameRunes      = 200
 	maxMessageRunes   = 1000
 	maxPublisherRunes = 100
-	maxLinkDays       = 365
 	defaultLinkHours  = 24
 )
 
@@ -214,7 +216,7 @@ var proposeShareLink = Tool{
 		"territory":  mapTerritoryArg,
 		"publishers": publishersArg,
 		"type":       enumOf("normal for a usual link, personal for personal territory.", "normal", "personal"),
-		"days":       nullable("integer", "With personal: how many days the link lasts, 1 to 365."),
+		"days":       nullable("integer", fmt.Sprintf("With personal: how many days the link lasts, 1 to %d.", links.MaxPersonalDays)),
 	}),
 	Run: func(s Scope, raw json.RawMessage) (Result, error) {
 		var args struct {
@@ -238,8 +240,8 @@ var proposeShareLink = Tool{
 		hours := 0
 		switch args.Type {
 		case "personal":
-			if args.Days == nil || *args.Days < 1 || *args.Days > maxLinkDays {
-				return Result{}, badArgs("a personal link needs days between 1 and %d; ask the admin how long", maxLinkDays)
+			if args.Days == nil || *args.Days < 1 || *args.Days > links.MaxPersonalDays {
+				return Result{}, badArgs("a personal link needs days between 1 and %d; ask the admin how long", links.MaxPersonalDays)
 			}
 			hours = *args.Days * 24
 		case "normal":
