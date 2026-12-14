@@ -13,7 +13,6 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tests"
-	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 )
 
 func TestAuthHook_MapsListRequest(t *testing.T) {
@@ -548,7 +547,7 @@ func TestAuthHook_AssignmentsCreateRequest(t *testing.T) {
 	assignmentBody := `{"map":"testmapalpha01b","congregation":"testcongalpha01","publisher":"Test Publisher"}`
 	lasting := func(kind string, lasts time.Duration) *strings.Reader {
 		return strings.NewReader(`{"map":"testmapalpha01b","congregation":"testcongalpha01","publisher":"Lasting",` +
-			`"type":"` + kind + `","expiry_date":"` + time.Now().Add(lasts).UTC().Format(types.DefaultDateLayout) + `"}`)
+			`"type":"` + kind + `","expiry_date":"` + expiresIn(lasts) + `"}`)
 	}
 	tooLong := func(t testing.TB, app *tests.TestApp, _ *http.Response) {
 		if _, err := app.FindFirstRecordByFilter("assignments", `publisher = "Lasting"`); err == nil {
@@ -653,7 +652,7 @@ func TestAuthHook_AssignmentsCreateRequest(t *testing.T) {
 			Method: http.MethodPost,
 			URL:    "/api/collections/assignments/records",
 			Body: strings.NewReader(`{"map":"testmapalpha01b","congregation":"testcongalpha01","user":"testuseralpha01",` +
-				`"publisher":"Named By Request","type":"normal","expiry_date":"` + time.Now().Add(time.Hour).UTC().Format(types.DefaultDateLayout) + `"}`),
+				`"publisher":"Named By Request","type":"normal","expiry_date":"` + expiresIn(time.Hour) + `"}`),
 			Headers: map[string]string{
 				"Content-Type":  "application/json",
 				"Authorization": conductorToken,

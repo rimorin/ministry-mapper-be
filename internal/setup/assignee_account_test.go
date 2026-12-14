@@ -11,7 +11,6 @@ import (
 
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tests"
-	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 )
 
 const readOnlyUserID = "testuseralpha03"
@@ -39,7 +38,7 @@ func TestAssignees_MustBeAbleToSignIn(t *testing.T) {
 		raw, _ := json.Marshal(map[string]any{
 			"map": "testmapalpha01a", "congregation": "testcongalpha01", "user": "testuseralpha02",
 			"assignees": assignees, "type": "normal", "publisher": "Alpha ReadOnly",
-			"expiry_date": time.Now().Add(time.Hour).UTC().Format(types.DefaultDateLayout),
+			"expiry_date": expiresIn(time.Hour),
 		})
 		return strings.NewReader(string(raw))
 	}

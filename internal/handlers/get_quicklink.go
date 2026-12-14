@@ -146,6 +146,7 @@ func HandleTerritoryQuicklink(c *core.RequestEvent, app core.App, notify Assigne
 			given = append(given, id)
 		}
 	}
+	accountsOnly, _ := data["accounts_only"].(bool)
 
 	settings, err := getQuicklinkSettings(app, congregationId)
 	if err != nil {
@@ -187,7 +188,6 @@ func HandleTerritoryQuicklink(c *core.RequestEvent, app core.App, notify Assigne
 			return err
 		}
 
-		accountsOnly, _ := data["accounts_only"].(bool)
 		link, err = createAssignment(txApp, bestMap.ID, c.Auth, publisher, congregationId, settings.expiryHours, given, accountsOnly)
 		if err != nil {
 			return err

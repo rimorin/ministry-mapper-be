@@ -57,6 +57,7 @@ func HandleGetLinkMap(c *core.RequestEvent, app core.App) error {
 		Publisher    string `db:"publisher"`
 		Congregation string `db:"congregation"`
 		ExpiryDate   string `db:"expiry_date"`
+		Opens        bool   `db:"opens"`
 		// map
 		Description string `db:"description"`
 		Type        string `db:"type"`
@@ -71,6 +72,7 @@ func HandleGetLinkMap(c *core.RequestEvent, app core.App) error {
 	}
 	if err := app.DB().NewQuery(`
 		SELECT a.map, a.publisher, a.congregation, a.expiry_date,
+		       ` + linkOpensTo + ` AS opens,
 		       COALESCE(m.description, '')  AS description,
 		       COALESCE(m.type, '')         AS type,
 		       COALESCE(m.coordinates, '')  AS coordinates,
@@ -83,17 +85,15 @@ func HandleGetLinkMap(c *core.RequestEvent, app core.App) error {
 		FROM assignments a
 		JOIN maps m ON m.id = a.map
 		JOIN congregations c ON c.id = a.congregation
-		WHERE a.id = {:linkId} AND a.expiry_date > datetime('now') AND ` + linkOpensTo + `
+		WHERE a.id = {:linkId} AND a.expiry_date > datetime('now')
 		LIMIT 1
 	`).Bind(dbx.Params{"linkId": linkId, "auth": authID(c.Auth)}).One(&row); err != nil {
-		// A link kept to its accounts says so, for the page to ask for the
-		// right sign-in rather than call the link over.
-		var open int
-		if app.DB().NewQuery(`SELECT COUNT(*) FROM assignments WHERE id = {:linkId} AND accounts_only AND expiry_date > datetime('now')`).
-			Bind(dbx.Params{"linkId": linkId}).Row(&open) == nil && open > 0 {
-			return c.JSON(http.StatusForbidden, map[string]string{"error": "Accounts only"})
-		}
 		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "Unauthorized"})
+	}
+	// A link kept to its accounts says so, for the page to ask for the right
+	// sign-in rather than call the link over.
+	if !row.Opens {
+		return c.JSON(http.StatusForbidden, map[string]string{"error": "Accounts only"})
 	}
 
 	// Remaining 4 queries are independent — run them concurrently.

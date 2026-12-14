@@ -29,6 +29,11 @@ const (
 	sharedLinkID     = "publinkshared01"
 )
 
+// expiresIn is a link end date that far from now, as a request body carries it.
+func expiresIn(d time.Duration) string {
+	return time.Now().Add(d).UTC().Format(types.DefaultDateLayout)
+}
+
 // seedAssignment saves a link on an Alpha map, made by the Alpha conductor.
 func seedAssignment(t testing.TB, app core.App, id string, expiry time.Time, assignees ...string) {
 	t.Helper()
@@ -366,7 +371,7 @@ func TestAssignmentCreate_Assignee(t *testing.T) {
 		raw, _ := json.Marshal(map[string]any{
 			"map": "testmapalpha01a", "congregation": "testcongalpha01", "user": "testuseralpha02",
 			"assignees": assignees, "type": "normal", "publisher": "Alpha Publisher",
-			"expiry_date": time.Now().Add(time.Hour).UTC().Format(types.DefaultDateLayout),
+			"expiry_date": expiresIn(time.Hour),
 		})
 		return strings.NewReader(string(raw))
 	}
