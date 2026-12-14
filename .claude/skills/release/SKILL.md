@@ -22,4 +22,5 @@ Claude never merges the PR; the user does. Run part A when asked to prepare a re
 3. Health: `curl -s https://be.ministry-mapper.com/api/health` answers 200 once the 60 s start period has passed.
 4. Sentry: issues in `ministry-mapper-be` first seen since the deploy (Sentry MCP `search_issues`). Name any new one.
 5. Staging: if `git merge-base --is-ancestor origin/staging origin/master`, fast-forward it with `git push origin origin/master:staging` (no force). If staging already has newer work, leave it.
-6. Report: merged commit, deploy status, health, new Sentry issues.
+6. Image scan: once Coolify has scanned the new production image (`get_vulnerabilities` with `action: resource` on production "Backend Engine", `data: {"severity": "critical,high"}`; wait until `checked_at` is after the deploy), name each critical or high finding and where it lives: our Go modules (`go.sum`), the Litestream binary the `Dockerfile` copies in, or Alpine (`apk`). The front end's `image-scan` skill has the full analysis.
+7. Report: merged commit, deploy status, health, new Sentry issues, image scan.

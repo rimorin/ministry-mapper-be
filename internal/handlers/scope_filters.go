@@ -95,18 +95,11 @@ func userMapIDs(app core.App, userId string) ([]string, error) {
 // the auth user holds a staff role in.
 func resolveMapScopeIDs(app core.App, auth *core.Record, linkId string) ([]string, error) {
 	if linkId != "" {
-		var result struct {
-			Map string `db:"map"`
-		}
-		err := app.DB().NewQuery(`
-			SELECT map FROM assignments
-			WHERE id = {:linkId} AND expiry_date > datetime('now')
-			LIMIT 1
-		`).Bind(dbx.Params{"linkId": linkId}).One(&result)
-		if err != nil || result.Map == "" {
+		link, ok := openLink(app, linkId, authID(auth))
+		if !ok || link.Map == "" {
 			return nil, errors.New("unauthorized")
 		}
-		return []string{result.Map}, nil
+		return []string{link.Map}, nil
 	}
 
 	if auth == nil {

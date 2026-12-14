@@ -7,10 +7,13 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
+
+	"ministry-mapper/internal/links"
 )
 
 // authOrLink authorizes via link-id (if present) or role. Link-id takes precedence.
@@ -24,7 +27,7 @@ func authOrLink(e *core.RecordRequestEvent, app core.App) error {
 
 	linkId := e.Request.Header.Get("link-id")
 	if linkId != "" {
-		if mapId != "" && AuthorizeLinkAccess(app, linkId, mapId) {
+		if mapId != "" && AuthorizeLinkAccess(app, linkId, authID(e.Auth), mapId) {
 			return e.Next()
 		}
 		return apis.NewForbiddenError("Unauthorized", nil)
@@ -374,9 +377,10 @@ func sharesCongregation(app core.App, viewer, subject string) bool {
 }
 
 // userInLinkCongregation reports whether userId holds a staff role in the
-// congregation of the unexpired assignment linkId. A link shows who made it
-// and who wrote its messages, never the publishers it was given to.
-func userInLinkCongregation(app core.App, linkId, userId string) bool {
+// congregation of the unexpired assignment linkId that opens for authId. A
+// link shows who made it and who wrote its messages, never the publishers it
+// was given to.
+func userInLinkCongregation(app core.App, linkId, authId, userId string) bool {
 	var v struct {
 		V int `db:"v"`
 	}
@@ -384,10 +388,19 @@ func userInLinkCongregation(app core.App, linkId, userId string) bool {
 		SELECT 1 AS v FROM assignments a
 		JOIN roles r ON r.congregation = a.congregation
 		WHERE a.id = {:link} AND a.expiry_date > datetime('now') AND r.user = {:user}
-			AND r.role IN ` + staffRoleSQL + `
+			AND r.role IN ` + staffRoleSQL + ` AND ` + linkOpensTo + `
 		LIMIT 1
-	`).Bind(dbx.Params{"link": linkId, "user": userId}).One(&v)
+	`).Bind(dbx.Params{"link": linkId, "user": userId, "auth": authId}).One(&v)
 	return err == nil
+}
+
+// linkRecordOpensTo is linkOpensTo read off a link's own record, for its
+// holder seeing the link itself: a deleted link is gone from the database by
+// the time its realtime event goes out, and the map page waits for that event.
+func linkRecordOpensTo(app core.App, link *core.Record, authId string) bool {
+	congId := link.GetString("congregation")
+	return !link.GetBool("accounts_only") || slices.Contains(link.GetStringSlice("assignees"), authId) ||
+		(authId != "" && congId != "" && AuthorizeByRole(app, authId, congId))
 }
 
 // authorizedForAllCongregations checks that the user has a staff role in every congregation listed.
@@ -412,12 +425,12 @@ var protectedCollections = map[string]bool{
 
 // authorized validates link-id (takes precedence when present) or role access.
 // Returns "" when access is granted, otherwise the forbidden error message.
-func authorized(hasSuperuser bool, linkId string, auth *core.Record, authCheck func() bool, linkCheck func(linkId string) bool, authErrMsg string) string {
+func authorized(hasSuperuser bool, linkId string, auth *core.Record, authCheck func() bool, linkCheck func(linkId, authId string) bool, authErrMsg string) string {
 	if hasSuperuser {
 		return ""
 	}
 	if linkId != "" {
-		if linkCheck(linkId) {
+		if linkCheck(linkId, authID(auth)) {
 			return ""
 		}
 		return "Unauthorized"
@@ -430,7 +443,7 @@ func authorized(hasSuperuser bool, linkId string, auth *core.Record, authCheck f
 
 // authorizeList validates access for a LIST request without advancing the
 // hook chain — callers must call filterListResults before calling e.Next().
-func authorizeList(e *core.RecordsListRequestEvent, authCheck func() bool, linkCheck func(linkId string) bool) error {
+func authorizeList(e *core.RecordsListRequestEvent, authCheck func() bool, linkCheck func(linkId, authId string) bool) error {
 	if msg := authorized(e.HasSuperuserAuth(), e.Request.Header.Get("link-id"), e.Auth, authCheck, linkCheck, "Unauthorized"); msg != "" {
 		return apis.NewForbiddenError(msg, nil)
 	}
@@ -438,7 +451,7 @@ func authorizeList(e *core.RecordsListRequestEvent, authCheck func() bool, linkC
 }
 
 // authorizeView validates access for a VIEW request.
-func authorizeView(e *core.RecordRequestEvent, authCheck func() bool, linkCheck func(linkId string) bool) error {
+func authorizeView(e *core.RecordRequestEvent, authCheck func() bool, linkCheck func(linkId, authId string) bool) error {
 	if msg := authorized(e.HasSuperuserAuth(), e.Request.Header.Get("link-id"), e.Auth, authCheck, linkCheck, "Auth required"); msg != "" {
 		return apis.NewForbiddenError(msg, nil)
 	}
@@ -453,7 +466,7 @@ func authorizeView(e *core.RecordRequestEvent, authCheck func() bool, linkCheck 
 // the error, so refusing one record would drop the expand for all of them. A
 // realtime broadcast can be refused outright; PocketBase skips just that
 // client's message.
-func scopeEnrich(e *core.RecordEnrichEvent, authCheck func(auth *core.Record) bool, linkCheck func(linkId string) bool) error {
+func scopeEnrich(e *core.RecordEnrichEvent, authCheck func(auth *core.Record) bool, linkCheck func(linkId, authId string) bool) error {
 	info := e.RequestInfo
 	if info == nil || (info.Context != core.RequestInfoContextExpand && info.Context != core.RequestInfoContextRealtime) {
 		return e.Next()
@@ -479,7 +492,9 @@ func linkMapListAuth(e *core.RecordsListRequestEvent, app core.App) error {
 	if err := authorizeList(e,
 		func() bool { return len(mapIds) > 0 && authorizeUserForMaps(app, e.Auth.Id, mapIds) },
 		// A link-id is scoped to exactly one map; reject multi-map filters.
-		func(linkId string) bool { return len(mapIds) == 1 && AuthorizeLinkAccess(app, linkId, mapIds[0]) },
+		func(linkId, authId string) bool {
+			return len(mapIds) == 1 && AuthorizeLinkAccess(app, linkId, authId, mapIds[0])
+		},
 	); err != nil {
 		return err
 	}
@@ -624,8 +639,8 @@ func RegisterAuthHooks(app core.App) {
 			func() bool {
 				return congId != "" && AuthorizeByRole(app, e.Auth.Id, congId)
 			},
-			func(linkId string) bool {
-				return congId != "" && AuthorizeLinkForCongregation(app, linkId, congId)
+			func(linkId, authId string) bool {
+				return congId != "" && AuthorizeLinkForCongregation(app, linkId, authId, congId)
 			},
 		)
 	})
@@ -637,8 +652,8 @@ func RegisterAuthHooks(app core.App) {
 			func() bool {
 				return authorizeUserForMap(app, e.Auth.Id, mapId)
 			},
-			func(linkId string) bool {
-				return mapId != "" && AuthorizeLinkAccess(app, linkId, mapId)
+			func(linkId, authId string) bool {
+				return mapId != "" && AuthorizeLinkAccess(app, linkId, authId, mapId)
 			},
 		)
 	})
@@ -650,8 +665,8 @@ func RegisterAuthHooks(app core.App) {
 				congId := e.Record.GetString("congregation")
 				return congId != "" && AuthorizeByRole(app, e.Auth.Id, congId)
 			},
-			func(linkId string) bool {
-				return AuthorizeLinkAccess(app, linkId, e.Record.Id)
+			func(linkId, authId string) bool {
+				return AuthorizeLinkAccess(app, linkId, authId, e.Record.Id)
 			},
 		)
 	})
@@ -677,8 +692,8 @@ func RegisterAuthHooks(app core.App) {
 			func() bool {
 				return AuthorizeByRole(app, e.Auth.Id, e.Record.Id)
 			},
-			func(linkId string) bool {
-				return AuthorizeLinkForCongregation(app, linkId, e.Record.Id)
+			func(linkId, authId string) bool {
+				return AuthorizeLinkForCongregation(app, linkId, authId, e.Record.Id)
 			},
 		)
 	})
@@ -688,20 +703,24 @@ func RegisterAuthHooks(app core.App) {
 		congId := e.Record.GetString("congregation")
 		return scopeEnrich(e,
 			func(auth *core.Record) bool { return congId != "" && AuthorizeByRole(app, auth.Id, congId) },
-			func(linkId string) bool { return AuthorizeLinkAccess(app, linkId, e.Record.Id) },
+			func(linkId, authId string) bool { return AuthorizeLinkAccess(app, linkId, authId, e.Record.Id) },
 		)
 	})
 	app.OnRecordEnrich("territories").BindFunc(func(e *core.RecordEnrichEvent) error {
 		congId := e.Record.GetString("congregation")
 		return scopeEnrich(e,
 			func(auth *core.Record) bool { return congId != "" && AuthorizeByRole(app, auth.Id, congId) },
-			func(linkId string) bool { return congId != "" && AuthorizeLinkForCongregation(app, linkId, congId) },
+			func(linkId, authId string) bool {
+				return congId != "" && AuthorizeLinkForCongregation(app, linkId, authId, congId)
+			},
 		)
 	})
 	app.OnRecordEnrich("congregations").BindFunc(func(e *core.RecordEnrichEvent) error {
 		return scopeEnrich(e,
 			func(auth *core.Record) bool { return AuthorizeByRole(app, auth.Id, e.Record.Id) },
-			func(linkId string) bool { return AuthorizeLinkForCongregation(app, linkId, e.Record.Id) },
+			func(linkId, authId string) bool {
+				return AuthorizeLinkForCongregation(app, linkId, authId, e.Record.Id)
+			},
 		)
 	})
 
@@ -712,7 +731,7 @@ func RegisterAuthHooks(app core.App) {
 			func(auth *core.Record) bool {
 				return auth.Id == userId || sharesCongregation(app, auth.Id, userId)
 			},
-			func(linkId string) bool { return userInLinkCongregation(app, linkId, userId) },
+			func(linkId, authId string) bool { return userInLinkCongregation(app, linkId, authId, userId) },
 		)
 	})
 
@@ -728,7 +747,7 @@ func RegisterAuthHooks(app core.App) {
 				return auth.Id == record.GetString("user") || slices.Contains(record.GetStringSlice("assignees"), auth.Id) ||
 					(congId != "" && AuthorizeByRole(app, auth.Id, congId))
 			},
-			func(linkId string) bool { return linkId == record.Id },
+			func(linkId, authId string) bool { return linkId == record.Id && linkRecordOpensTo(app, record, authId) },
 		)
 	})
 
@@ -741,7 +760,7 @@ func RegisterAuthHooks(app core.App) {
 			func(auth *core.Record) bool {
 				return auth.Id == record.GetString("user") || (congId != "" && AuthorizeByRole(app, auth.Id, congId))
 			},
-			func(string) bool { return false },
+			func(_, _ string) bool { return false },
 		)
 	})
 
@@ -752,7 +771,7 @@ func RegisterAuthHooks(app core.App) {
 			mapId := e.Record.GetString("map")
 			return scopeEnrich(e,
 				func(auth *core.Record) bool { return authorizeUserForMap(app, auth.Id, mapId) },
-				func(linkId string) bool { return AuthorizeLinkAccess(app, linkId, mapId) },
+				func(linkId, authId string) bool { return AuthorizeLinkAccess(app, linkId, authId, mapId) },
 			)
 		})
 	}
@@ -767,8 +786,8 @@ func RegisterAuthHooks(app core.App) {
 				return authorizedForAllCongregations(app, e.Auth.Id, congIds)
 			},
 			// A link-id is congregation-scoped; reject multi-congregation filters.
-			func(linkId string) bool {
-				return len(congIds) == 1 && AuthorizeLinkForCongregation(app, linkId, congIds[0])
+			func(linkId, authId string) bool {
+				return len(congIds) == 1 && AuthorizeLinkForCongregation(app, linkId, authId, congIds[0])
 			},
 		); err != nil {
 			return err
@@ -800,8 +819,8 @@ func RegisterAuthHooks(app core.App) {
 			func() bool {
 				return congId != "" && AuthorizeByRole(app, e.Auth.Id, congId)
 			},
-			func(linkId string) bool {
-				return congId != "" && AuthorizeLinkForCongregation(app, linkId, congId)
+			func(linkId, authId string) bool {
+				return congId != "" && AuthorizeLinkForCongregation(app, linkId, authId, congId)
 			},
 		)
 	})
@@ -893,7 +912,9 @@ func RegisterAuthHooks(app core.App) {
 		congId := e.Record.GetString("congregation")
 		return authorizeView(e,
 			func() bool { return congId != "" && AuthorizeByRole(app, e.Auth.Id, congId) },
-			func(linkId string) bool { return linkId == e.Record.Id },
+			func(linkId, authId string) bool {
+				return linkId == e.Record.Id && linkRecordOpensTo(app, e.Record, authId)
+			},
 		)
 	})
 
@@ -1045,6 +1066,24 @@ func RegisterAuthHooks(app core.App) {
 			if !mayHoldLink(app, assignee, congId) {
 				return apis.NewBadRequestError("An assignee is not a member of this congregation", nil)
 			}
+		}
+		return e.Next()
+	})
+	// Whoever holds a link can open its map, so the end date the browser sends
+	// is held to the longest a link of its type may last. It is the longest
+	// any congregation may set, not this one's hours, which a page open since
+	// they changed would not know; the hour's grace covers a phone clock that
+	// runs fast. assignments has no update rule, so a link's end is set here.
+	app.OnRecordCreateRequest("assignments").BindFunc(func(e *core.RecordRequestEvent) error {
+		if e.HasSuperuserAuth() {
+			return e.Next()
+		}
+		limit := links.MaxNormalHours * time.Hour
+		if e.Record.GetString("type") == "personal" {
+			limit = links.MaxPersonalDays * 24 * time.Hour
+		}
+		if e.Record.GetDateTime("expiry_date").Time().After(time.Now().Add(limit + time.Hour)) {
+			return apis.NewBadRequestError("The link lasts too long", nil)
 		}
 		return e.Next()
 	})

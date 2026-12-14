@@ -57,6 +57,7 @@ func HandleGetLinkMap(c *core.RequestEvent, app core.App) error {
 		Publisher    string `db:"publisher"`
 		Congregation string `db:"congregation"`
 		ExpiryDate   string `db:"expiry_date"`
+		Opens        bool   `db:"opens"`
 		// map
 		Description string `db:"description"`
 		Type        string `db:"type"`
@@ -71,6 +72,7 @@ func HandleGetLinkMap(c *core.RequestEvent, app core.App) error {
 	}
 	if err := app.DB().NewQuery(`
 		SELECT a.map, a.publisher, a.congregation, a.expiry_date,
+		       ` + linkOpensTo + ` AS opens,
 		       COALESCE(m.description, '')  AS description,
 		       COALESCE(m.type, '')         AS type,
 		       COALESCE(m.coordinates, '')  AS coordinates,
@@ -85,8 +87,13 @@ func HandleGetLinkMap(c *core.RequestEvent, app core.App) error {
 		JOIN congregations c ON c.id = a.congregation
 		WHERE a.id = {:linkId} AND a.expiry_date > datetime('now')
 		LIMIT 1
-	`).Bind(dbx.Params{"linkId": linkId}).One(&row); err != nil {
+	`).Bind(dbx.Params{"linkId": linkId, "auth": authID(c.Auth)}).One(&row); err != nil {
 		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "Unauthorized"})
+	}
+	// A link kept to its accounts says so, for the page to ask for the right
+	// sign-in rather than call the link over.
+	if !row.Opens {
+		return c.JSON(http.StatusForbidden, map[string]string{"error": "Accounts only"})
 	}
 
 	// Remaining 4 queries are independent — run them concurrently.

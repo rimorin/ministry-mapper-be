@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"ganigeorgiev.com/fexpr"
-	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
@@ -71,7 +70,7 @@ func ScopeListQuery(app core.App) func(*core.RequestEvent) error {
 		var allowed string
 		switch linkID := e.Request.Header.Get("link-id"); {
 		case linkID != "" && scope.link:
-			allowed = linkScope(app, linkID, scope.byMap)
+			allowed = linkScope(app, linkID, authID(e.Auth), scope.byMap)
 		// A link-id where links list nothing doesn't lift an account's scope:
 		// these collections' hooks never read the header.
 		case e.Auth != nil:
@@ -95,16 +94,9 @@ func ScopeListQuery(app core.App) func(*core.RequestEvent) error {
 
 // linkScope is what a share link may list: its one map's rows, or where the
 // collection has no map, its congregation's.
-func linkScope(app core.App, linkID string, byMap bool) string {
-	var link struct {
-		Map          string `db:"map"`
-		Congregation string `db:"congregation"`
-	}
-	err := app.DB().NewQuery(`
-		SELECT map, congregation FROM assignments
-		WHERE id = {:id} AND expiry_date > datetime('now') LIMIT 1
-	`).Bind(dbx.Params{"id": linkID}).One(&link)
-	if err != nil {
+func linkScope(app core.App, linkID, authID string, byMap bool) string {
+	link, ok := openLink(app, linkID, authID)
+	if !ok {
 		return noRows
 	}
 	if byMap {

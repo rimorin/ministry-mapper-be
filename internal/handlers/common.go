@@ -148,31 +148,42 @@ func AuthorizeByRole(app core.App, userId string, congregationId string, allowed
 	return err == nil
 }
 
-// AuthorizeLinkAccess checks if a link ID maps to a valid, non-expired assignment for the given map.
-func AuthorizeLinkAccess(app core.App, linkId string, mapId string) bool {
-	var v struct {
-		V int `db:"v"`
-	}
-	err := app.DB().NewQuery(`
-		SELECT 1 as v FROM assignments
-		WHERE id = {:linkId} AND map = {:mapId} AND expiry_date > datetime('now')
-		LIMIT 1
-	`).Bind(dbx.Params{"linkId": linkId, "mapId": mapId}).One(&v)
-	return err == nil
+// linkOpensTo is the condition, on assignments a, that the caller {:auth} may
+// use the link: one kept to its accounts opens only for those accounts and the
+// congregation's staff, so a copy passed on opens nothing. {:auth} is "" for a
+// caller who is not signed in.
+var linkOpensTo = `(NOT a.accounts_only
+	OR EXISTS (SELECT 1 FROM json_each(a.assignees) WHERE value = {:auth})
+	OR EXISTS (SELECT 1 FROM roles r WHERE r.user = {:auth} AND r.congregation = a.congregation
+		AND r.role IN ` + staffRoleSQL + `))`
+
+type openedLink struct {
+	Map          string `db:"map"`
+	Congregation string `db:"congregation"`
 }
 
-// AuthorizeLinkForCongregation checks if a link ID maps to a valid, non-expired
-// assignment belonging to the given congregation.
-func AuthorizeLinkForCongregation(app core.App, linkId string, congregationId string) bool {
-	var v struct {
-		V int `db:"v"`
-	}
+// openLink loads an unexpired link that authId may use.
+func openLink(app core.App, linkId, authId string) (openedLink, bool) {
+	var link openedLink
 	err := app.DB().NewQuery(`
-		SELECT 1 as v FROM assignments
-		WHERE id = {:linkId} AND congregation = {:congId} AND expiry_date > datetime('now')
+		SELECT a.map, a.congregation FROM assignments a
+		WHERE a.id = {:link} AND a.expiry_date > datetime('now') AND ` + linkOpensTo + `
 		LIMIT 1
-	`).Bind(dbx.Params{"linkId": linkId, "congId": congregationId}).One(&v)
-	return err == nil
+	`).Bind(dbx.Params{"link": linkId, "auth": authId}).One(&link)
+	return link, err == nil
+}
+
+// AuthorizeLinkAccess checks that a link opens the given map for authId.
+func AuthorizeLinkAccess(app core.App, linkId, authId, mapId string) bool {
+	link, ok := openLink(app, linkId, authId)
+	return ok && link.Map == mapId
+}
+
+// AuthorizeLinkForCongregation checks that a link of the given congregation
+// opens for authId.
+func AuthorizeLinkForCongregation(app core.App, linkId, authId, congregationId string) bool {
+	link, ok := openLink(app, linkId, authId)
+	return ok && link.Congregation == congregationId
 }
 
 // AuthorizeMapAccess checks if the request has access to the given map.
@@ -183,7 +194,7 @@ func AuthorizeMapAccess(c *core.RequestEvent, app core.App, mapId string) bool {
 	}
 	linkId := c.Request.Header.Get("link-id")
 	if linkId != "" {
-		return AuthorizeLinkAccess(app, linkId, mapId)
+		return AuthorizeLinkAccess(app, linkId, authID(c.Auth), mapId)
 	}
 	return c.Auth != nil && authorizeUserForMap(app, c.Auth.Id, mapId)
 }

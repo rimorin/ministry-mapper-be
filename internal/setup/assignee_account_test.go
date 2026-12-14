@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tests"
@@ -37,7 +38,7 @@ func TestAssignees_MustBeAbleToSignIn(t *testing.T) {
 		raw, _ := json.Marshal(map[string]any{
 			"map": "testmapalpha01a", "congregation": "testcongalpha01", "user": "testuseralpha02",
 			"assignees": assignees, "type": "normal", "publisher": "Alpha ReadOnly",
-			"expiry_date": "2099-01-01 00:00:00.000Z",
+			"expiry_date": expiresIn(time.Hour),
 		})
 		return strings.NewReader(string(raw))
 	}

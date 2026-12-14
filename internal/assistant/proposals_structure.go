@@ -8,12 +8,14 @@ import (
 	"strings"
 
 	"ganigeorgiev.com/pocketbase/dbx"
+
+	"ministry-mapper/internal/links"
 )
 
 // Bounds the backend and the settings screen already enforce.
 const (
 	minMaxTries, maxMaxTries       = 1, 4
-	minExpiryHours, maxExpiryHours = 1, 24
+	minExpiryHours, maxExpiryHours = 1, links.MaxNormalHours
 	minThreshold, maxThreshold     = 1, 100
 	maxNewUnits                    = 20
 )

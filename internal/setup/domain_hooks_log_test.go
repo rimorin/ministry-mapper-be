@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"ministry-mapper/internal/jobs"
 
@@ -27,7 +28,7 @@ func TestDomainHook_LogAssignmentCreatedDeleted(t *testing.T) {
 				"map":"testmapalpha01a",
 				"congregation":"testcongalpha01",
 				"publisher":"Test Publisher",
-				"expiry_date":"2099-01-01 00:00:00.000Z",
+				"expiry_date":"` + expiresIn(time.Hour) + `",
 				"type":"normal"
 			}`),
 			Headers: map[string]string{
