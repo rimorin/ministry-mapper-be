@@ -55,7 +55,13 @@ func WriteSignIn(app core.App, e *core.RequestEvent, entry Entry, account *core.
 	row.Set("actor_email", email)
 	row.Set("source", "app")
 	row.Set("ip", e.RealIP())
-	row.Set("user_agent", e.Request.UserAgent())
+	// Anyone may try to sign in, so the header is cut to what a browser sends:
+	// a forged one could otherwise fill a year of rows.
+	agent := e.Request.UserAgent()
+	if len(agent) > 300 {
+		agent = strings.ToValidUTF8(agent[:300], "")
+	}
+	row.Set("user_agent", agent)
 	return app.SaveNoValidate(row)
 }
 

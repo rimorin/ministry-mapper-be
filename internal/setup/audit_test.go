@@ -314,11 +314,11 @@ func TestAudit_SignIns(t *testing.T) {
 			},
 		},
 		{
-			Name:            "a password typed as the email is not kept",
+			Name:            "a password typed as the email and a forged user agent are not kept",
 			Method:          http.MethodPost,
 			URL:             "/api/collections/users/auth-with-password",
 			Body:            strings.NewReader(`{"identity":"Hunter2!","password":"wrong"}`),
-			Headers:         map[string]string{"Content-Type": "application/json"},
+			Headers:         map[string]string{"Content-Type": "application/json", "User-Agent": strings.Repeat("x", 5000)},
 			TestAppFactory:  setupTestApp,
 			ExpectedStatus:  400,
 			ExpectedContent: []string{`"status":400`},
@@ -326,6 +326,9 @@ func TestAudit_SignIns(t *testing.T) {
 				rows := auditRows(t, app, "auth.signin_failed")
 				if len(rows) != 1 || rows[0].GetString("actor_email") != "" {
 					t.Fatalf("want one row with no email, got %d", len(rows))
+				}
+				if got := len(rows[0].GetString("user_agent")); got != 300 {
+					t.Errorf("user agent kept %d characters, want 300", got)
 				}
 			},
 		},

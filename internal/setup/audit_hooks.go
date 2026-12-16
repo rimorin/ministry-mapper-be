@@ -177,7 +177,7 @@ func signInAttempt(e *core.RequestEvent) (*core.Record, string) {
 		}
 	}
 	identity, _ := info.Body["identity"].(string)
-	if address, err := mail.ParseAddress(identity); err != nil || address.Address != identity {
+	if address, err := mail.ParseAddress(identity); err != nil || address.Address != identity || len(identity) > 254 {
 		return nil, ""
 	}
 	return nil, identity
