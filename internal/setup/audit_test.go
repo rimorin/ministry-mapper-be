@@ -392,17 +392,17 @@ func TestAudit_AddressLogKeepsTheAccountAndLink(t *testing.T) {
 	body := strings.NewReader(`{"address_id":"testalpha01a001","map_id":"testmapalpha01a","status":"done"}`)
 	scenarios := []tests.ApiScenario{
 		{
-			Name:           "a staff change keeps the account",
+			Name:           "an assistant change keeps the account and its source",
 			Method:         http.MethodPost,
 			URL:            "/address/update",
 			Body:           body,
-			Headers:        map[string]string{"Content-Type": "application/json", "Authorization": adminToken},
+			Headers:        map[string]string{"Content-Type": "application/json", "Authorization": adminToken, "X-Source": "assistant"},
 			TestAppFactory: setupTestApp,
 			ExpectedStatus: 204,
 			AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
 				row := latest(t, app)
-				if row.GetString("changed_by_user") != "testuseralpha01" || row.GetString("link") != "" {
-					t.Errorf("changed_by_user %q, link %q", row.GetString("changed_by_user"), row.GetString("link"))
+				if row.GetString("changed_by_user") != "testuseralpha01" || row.GetString("link") != "" || row.GetString("source") != "assistant" {
+					t.Errorf("changed_by_user %q, link %q, source %q", row.GetString("changed_by_user"), row.GetString("link"), row.GetString("source"))
 				}
 				if rows := auditRows(t, app, "address.notes"); len(rows) != 0 {
 					t.Errorf("a status tap wrote %d audit rows", len(rows))
@@ -419,8 +419,8 @@ func TestAudit_AddressLogKeepsTheAccountAndLink(t *testing.T) {
 			ExpectedStatus: 204,
 			AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
 				row := latest(t, app)
-				if row.GetString("link") != "testassignalpha01" || row.GetString("changed_by_user") != "" {
-					t.Errorf("changed_by_user %q, link %q", row.GetString("changed_by_user"), row.GetString("link"))
+				if row.GetString("link") != "testassignalpha01" || row.GetString("changed_by_user") != "" || row.GetString("source") != "app" {
+					t.Errorf("changed_by_user %q, link %q, source %q", row.GetString("changed_by_user"), row.GetString("link"), row.GetString("source"))
 				}
 			},
 		},

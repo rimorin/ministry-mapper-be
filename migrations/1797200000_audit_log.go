@@ -30,24 +30,10 @@ func init() {
 			)
 			collection.AddIndex("idx_audit_log_created", false, "`created`", "")
 			collection.AddIndex("idx_audit_log_congregation_created", false, "`congregation`, `created`", "")
-			if err := app.Save(collection); err != nil {
-				return err
-			}
+			return app.Save(collection)
 		}
-		// The account and link behind an address change, as the name alone
-		// often belongs to no account.
-		return addFieldsIfMissing(app, "addresses_log",
-			&core.TextField{Name: "changed_by_user"},
-			&core.TextField{Name: "link"},
-		)
+		return nil
 	}, func(app core.App) error {
-		if logs, err := app.FindCollectionByNameOrId("addresses_log"); err == nil {
-			logs.Fields.RemoveByName("changed_by_user")
-			logs.Fields.RemoveByName("link")
-			if err := app.Save(logs); err != nil {
-				return err
-			}
-		}
 		collection, err := app.FindCollectionByNameOrId("audit_log")
 		if err != nil {
 			return nil

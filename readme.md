@@ -306,7 +306,7 @@ The seed data is in `migrations/initial_test_data.go`, with fixed ids that are s
 
 ## Security
 
-Every change to congregation data, every sign-in (and refused sign-in) and each job that disables or deletes an account writes a row to `audit_log`: who did it, from where (app, assistant, link, dashboard or system), what changed and a plain summary. Superusers read it in the PocketBase dashboard. Notes and message text are never copied in, only that they changed. Address status taps stay in `addresses_log`, which also records the account or link behind each tap. The front end sends `X-Source: assistant` on the assistant's writes.
+Every change to congregation data, every sign-in (and refused sign-in) and each job that disables or deletes an account writes a row to `audit_log`: who did it, from where (app, assistant, link, dashboard or system), what changed and a plain summary. Superusers read it in the PocketBase dashboard. Notes and message text are never copied in, only that they changed. Address status taps stay in `addresses_log`, which also records the account or link behind each tap and whether the assistant made it. The front end sends `X-Source: assistant` on the assistant's writes.
 
 Never commit `.env` files or keys. To report a vulnerability, see the [security policy](https://github.com/rimorin/ministry-mapper-v2/blob/master/SECURITY.md).
 

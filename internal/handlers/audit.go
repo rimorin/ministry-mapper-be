@@ -1,20 +1,24 @@
 package handlers
 
 import (
+	"ministry-mapper/internal/audit"
+
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
-// Custom data on an address, never saved: it carries the account and link
-// behind a change to LogAddressStatusChange.
+// Custom data on an address, never saved: it carries the account, link and
+// source behind a change to LogAddressStatusChange.
 const (
 	changedByUserKey  = "audit_user"
 	changedViaLinkKey = "audit_link"
+	changedFromKey    = "audit_source"
 )
 
 func tagAddressActor(c *core.RequestEvent, address *core.Record) {
 	address.Set(changedByUserKey, authID(c.Auth))
 	address.Set(changedViaLinkKey, c.Request.Header.Get("link-id"))
+	address.Set(changedFromKey, audit.Source(c))
 }
 
 // mapName is how an audit summary names a map: its address and territory.

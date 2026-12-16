@@ -82,11 +82,15 @@ func setActor(row *core.Record, e *core.RequestEvent) {
 		row.Set("actor_email", e.Auth.Email())
 	}
 	row.Set("link", link)
-	source := "app"
+	row.Set("source", Source(e))
+}
+
+// Source is where a request came from: "assistant" or "app".
+func Source(e *core.RequestEvent) string {
 	if e.Request.Header.Get(SourceHeader) == "assistant" {
-		source = "assistant"
+		return "assistant"
 	}
-	row.Set("source", source)
+	return "app"
 }
 
 // WriteSystem records a change a job made.
