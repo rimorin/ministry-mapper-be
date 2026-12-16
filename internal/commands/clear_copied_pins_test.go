@@ -63,6 +63,14 @@ func TestClearCopiedPins(t *testing.T) {
 		t.Fatalf("cleared %d, want 1", cleared)
 	}
 
+	rows, err := app.FindRecordsByFilter("audit_log", "action = 'address.pins_clear'", "", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].GetString("congregation") != "testcongalpha01" || rows[0].GetString("actor_type") != "system" {
+		t.Errorf("want one system row for testcongalpha01, got %d", len(rows))
+	}
+
 	if c, updated := get("testalpha01a001"); c != "NULL" || updated != "2026-01-01 00:00:00.000Z" {
 		t.Errorf("copy: coordinates %s, updated %s; want NULL and updated unchanged", c, updated)
 	}
