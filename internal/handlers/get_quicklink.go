@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"ministry-mapper/internal/audit"
 	"ministry-mapper/internal/links"
 
 	"ganigeorgiev.com/pocketbase/dbx"
@@ -193,6 +194,15 @@ func HandleTerritoryQuicklink(c *core.RequestEvent, app core.App, notify Assigne
 			return err
 		}
 		assignmentId = link.Id
+		if err := audit.Write(txApp, c, audit.Entry{
+			Action:       "link.create",
+			Collection:   "assignments",
+			Record:       assignmentId,
+			Congregation: congregationId,
+			Summary:      "Gave map " + mapName(txApp, bestMap.ID) + " to " + publisher + " by quick link",
+		}); err != nil {
+			return err
+		}
 
 		assignees, err = getMapAssignees(txApp, bestMap.ID, assignmentId)
 		return err

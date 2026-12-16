@@ -3,7 +3,10 @@ package handlers
 import (
 	"net/http"
 	"slices"
+	"strings"
 	"time"
+
+	"ministry-mapper/internal/audit"
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
@@ -106,10 +109,36 @@ func HandleUpdateAssignees(c *core.RequestEvent, app core.App, notify AssigneeNo
 	if req.Publisher != "" {
 		assignment.Set("publisher", req.Publisher)
 	}
-	if err := app.Save(assignment); err != nil {
+	emails := func(ids []string) string {
+		list := make([]string, len(ids))
+		for i, id := range ids {
+			list[i] = userEmail(app, id)
+		}
+		return strings.Join(list, ", ")
+	}
+	summary := "Changed who holds the link to map " + mapName(app, assignment.GetString("map"))
+	if len(added) > 0 {
+		summary += ": added " + emails(added)
+	}
+	if len(removed) > 0 {
+		summary += "; removed " + emails(removed)
+	}
+	err = app.RunInTransaction(func(txApp core.App) error {
+		if err := txApp.Save(assignment); err != nil {
+			return err
+		}
+		writeAssignmentLog(txApp, assignment, c.Auth, "reassigned")
+		return audit.Write(txApp, c, audit.Entry{
+			Action:       "link.members",
+			Collection:   "assignments",
+			Record:       assignment.Id,
+			Congregation: congregation,
+			Summary:      summary,
+		})
+	})
+	if err != nil {
 		return newServerError(err)
 	}
-	writeAssignmentLog(app, assignment, c.Auth, "reassigned")
 	nudgeMyMaps(app, removed...)
 	if len(added) > 0 {
 		notify(app, assignment, added)

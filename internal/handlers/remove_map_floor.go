@@ -1,7 +1,10 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
+
+	"ministry-mapper/internal/audit"
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
@@ -66,13 +69,25 @@ func HandleRemoveMapFloor(e *core.RequestEvent, app core.App) error {
 		return apis.NewNotFoundError("Error fetching addresses", nil)
 	}
 
+	withNotes := 0
+	for _, address := range addresses {
+		if address.GetString("notes") != "" {
+			withNotes++
+		}
+	}
 	err = app.RunInTransaction(func(txApp core.App) error {
 		for _, address := range addresses {
 			if err := txApp.Delete(address); err != nil {
 				return err
 			}
 		}
-		return nil
+		return audit.Write(txApp, e, audit.Entry{
+			Action:       "map.floor_remove",
+			Collection:   "maps",
+			Record:       mapId,
+			Congregation: mapData.GetString("congregation"),
+			Summary:      fmt.Sprintf("Removed floor %d from map %s: %d homes, %d with notes", floor, mapName(txApp, mapId), len(addresses), withNotes),
+		})
 	})
 
 	if err != nil {

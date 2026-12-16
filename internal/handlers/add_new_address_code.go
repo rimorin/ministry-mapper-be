@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strings"
+
+	"ministry-mapper/internal/audit"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -164,7 +167,13 @@ func HandleMapAdd(e *core.RequestEvent, app core.App) error {
 				}
 			}
 		}
-		return nil
+		return audit.Write(txApp, e, audit.Entry{
+			Action:       "map.codes_add",
+			Collection:   "maps",
+			Record:       mapId,
+			Congregation: mapData.GetString("congregation"),
+			Summary:      fmt.Sprintf("Added %s to map %s on %d floors", strings.Join(validCodes, ", "), mapName(txApp, mapId), len(floors)),
+		})
 	})
 
 	if err != nil {

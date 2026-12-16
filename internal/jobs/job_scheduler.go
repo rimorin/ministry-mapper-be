@@ -135,6 +135,12 @@ func ConfigureScheduler(app core.App) {
 		return cleanUpAssistantQuestions(app, time.Now())
 	})
 
+	// Daily — at 19:45 UTC (03:45 SGT).
+	// Deletes audit_log rows older than a year.
+	addTask("cleanUpAuditLog", "45 19 * * *", "enable-audit-cleanup", func() error {
+		return cleanUpAuditLog(app, time.Now())
+	})
+
 	// Daily — at 20:15 UTC (04:15 SGT), clear of PocketBase's 00:00 UTC WAL
 	// checkpoint. Reads the whole database to catch damage.
 	addTask("checkDatabaseIntegrity", "15 20 * * *", "enable-db-integrity-check", func() error {

@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 
+	"ministry-mapper/internal/audit"
+
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/spf13/cobra"
@@ -27,16 +29,17 @@ type codeSequence struct {
 }
 
 type mapPlan struct {
-	Id         string
-	Name       string
-	Type       string
-	Order      []string       // codes in repaired column order
-	NewSeq     map[string]int // code -> repaired sequence
-	OldSeq     map[string]int // code -> sequence today
-	Collisions [][]string     // codes that currently share a sequence
-	Drift      []string       // codes holding more than one sequence
-	Descending bool           // map's columns run high-to-low
-	Unclear    bool           // no dominant direction, tie order is a guess
+	Id           string
+	Congregation string
+	Name         string
+	Type         string
+	Order        []string       // codes in repaired column order
+	NewSeq       map[string]int // code -> repaired sequence
+	OldSeq       map[string]int // code -> sequence today
+	Collisions   [][]string     // codes that currently share a sequence
+	Drift        []string       // codes holding more than one sequence
+	Descending   bool           // map's columns run high-to-low
+	Unclear      bool           // no dominant direction, tie order is a guess
 }
 
 func (p *mapPlan) blocked() bool {
@@ -202,10 +205,11 @@ func collidedMapIds(app core.App, only string) ([]string, error) {
 
 func buildPlan(app core.App, mapId string) (*mapPlan, error) {
 	var meta struct {
-		Description string `db:"description"`
-		Type        string `db:"type"`
+		Congregation string `db:"congregation"`
+		Description  string `db:"description"`
+		Type         string `db:"type"`
 	}
-	if err := app.DB().NewQuery(`SELECT description, type FROM maps WHERE id = {:id}`).
+	if err := app.DB().NewQuery(`SELECT congregation, description, type FROM maps WHERE id = {:id}`).
 		Bind(dbx.Params{"id": mapId}).One(&meta); err != nil {
 		return nil, err
 	}
@@ -222,6 +226,7 @@ func buildPlan(app core.App, mapId string) (*mapPlan, error) {
 
 	plan := planColumns(rows)
 	plan.Id = mapId
+	plan.Congregation = meta.Congregation
 	plan.Name = meta.Description
 	plan.Type = meta.Type
 
@@ -387,7 +392,8 @@ func writePlan(app core.App, plan *mapPlan) error {
 	}
 
 	return app.RunInTransaction(func(txApp core.App) error {
-		for _, code := range plan.changedCodes() {
+		changed := plan.changedCodes()
+		for _, code := range changed {
 			_, err := txApp.DB().NewQuery(`
 				UPDATE addresses SET sequence = {:seq}
 				WHERE map = {:map} AND code = {:code}
@@ -400,7 +406,13 @@ func writePlan(app core.App, plan *mapPlan) error {
 				return err
 			}
 		}
-		return nil
+		return audit.WriteSystem(txApp, audit.Entry{
+			Action:       "map.codes_renumber",
+			Collection:   "maps",
+			Record:       plan.Id,
+			Congregation: plan.Congregation,
+			Summary:      fmt.Sprintf("Renumbered %d unit columns on map %s, as some shared a sequence", len(changed), plan.Name),
+		})
 	})
 }
 

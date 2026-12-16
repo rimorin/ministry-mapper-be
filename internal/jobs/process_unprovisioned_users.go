@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"ministry-mapper/internal/audit"
+
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
@@ -116,7 +118,16 @@ func processUnprovisionedUsers(app core.App) error {
 					log.Printf("processUnprovisionedUsers: cannot find user %s for deletion: %v", u.ID, err)
 					continue
 				}
-				if err := app.Delete(record); err != nil {
+				err = app.RunInTransaction(func(txApp core.App) error {
+					if err := txApp.Delete(record); err != nil {
+						return err
+					}
+					return audit.WriteSystem(txApp, audit.Entry{
+						Action: "account.delete", Collection: "users", Record: u.ID,
+						Summary: fmt.Sprintf("Deleted %s: disabled, with no role for %d days", u.Email, age),
+					})
+				})
+				if err != nil {
 					log.Printf("processUnprovisionedUsers: failed to delete user %s: %v", u.ID, err)
 					continue
 				}
@@ -133,7 +144,16 @@ func processUnprovisionedUsers(app core.App) error {
 				continue
 			}
 			record.Set("disabled", true)
-			if err := app.SaveNoValidate(record); err != nil {
+			err = app.RunInTransaction(func(txApp core.App) error {
+				if err := txApp.SaveNoValidate(record); err != nil {
+					return err
+				}
+				return audit.WriteSystem(txApp, audit.Entry{
+					Action: "account.disable", Collection: "users", Record: u.ID,
+					Summary: fmt.Sprintf("Disabled %s: no role for %d days", u.Email, age),
+				})
+			})
+			if err != nil {
 				log.Printf("processUnprovisionedUsers: failed to disable user %s: %v", u.ID, err)
 				continue
 			}

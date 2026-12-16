@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 
+	"ministry-mapper/internal/audit"
+
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -303,6 +305,7 @@ func HandleOptionUpdate(c *core.RequestEvent, app core.App) error {
 	var affectedMaps []string // maps to recalculate if is_countable changes
 
 	err := app.RunInTransaction(func(txApp core.App) error {
+		changes := map[string]any{}
 		batchOptionIds := make(map[string]bool)
 		for _, option := range options {
 			optionMap := option.(map[string]interface{})
@@ -375,6 +378,7 @@ func HandleOptionUpdate(c *core.RequestEvent, app core.App) error {
 					}
 				}
 
+				before := optionRecord.Original()
 				optionRecord.Set("is_default", isDefault)
 				optionRecord.Set("is_countable", isCountable)
 				optionRecord.Set("code", code)
@@ -383,6 +387,9 @@ func HandleOptionUpdate(c *core.RequestEvent, app core.App) error {
 
 				if err := txApp.Save(optionRecord); err != nil {
 					return err
+				}
+				if diff := audit.Changes(before, optionRecord); len(diff) > 0 {
+					changes[code] = diff
 				}
 
 				if isDefault {
@@ -405,6 +412,7 @@ func HandleOptionUpdate(c *core.RequestEvent, app core.App) error {
 				if err := txApp.Save(newOption); err != nil {
 					return err
 				}
+				changes[code] = "added"
 
 				if isDefault {
 					defaultOption = newOption.Id
@@ -426,6 +434,11 @@ func HandleOptionUpdate(c *core.RequestEvent, app core.App) error {
 				if err := verifyOptionOwnership(txApp, id, congregation); err != nil {
 					return err
 				}
+				deleted, err := txApp.FindRecordById("options", id)
+				if err != nil {
+					return err
+				}
+				changes[deleted.GetString("code")] = "deleted"
 
 				if err := handleOptionDeletion(txApp, id, defaultOption, congregation); err != nil {
 					return err
@@ -433,7 +446,16 @@ func HandleOptionUpdate(c *core.RequestEvent, app core.App) error {
 			}
 		}
 
-		return nil
+		if len(changes) == 0 {
+			return nil
+		}
+		return audit.Write(txApp, c, audit.Entry{
+			Action:       "options.update",
+			Collection:   "options",
+			Congregation: congregation,
+			Summary:      "Changed the household types",
+			Changes:      changes,
+		})
 	})
 
 	if err != nil {

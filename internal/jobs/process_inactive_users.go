@@ -6,6 +6,8 @@ import (
 	"os"
 	"time"
 
+	"ministry-mapper/internal/audit"
+
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
@@ -98,7 +100,16 @@ func processInactiveUsers(app core.App) error {
 				continue
 			}
 			record.Set("disabled", true)
-			if err := app.SaveNoValidate(record); err != nil {
+			err = app.RunInTransaction(func(txApp core.App) error {
+				if err := txApp.SaveNoValidate(record); err != nil {
+					return err
+				}
+				return audit.WriteSystem(txApp, audit.Entry{
+					Action: "account.disable", Collection: "users", Record: u.ID,
+					Summary: fmt.Sprintf("Disabled %s: not signed in for %d days", u.Email, inactive),
+				})
+			})
+			if err != nil {
 				log.Printf("processInactiveUsers: failed to disable user %s: %v", u.ID, err)
 				continue
 			}

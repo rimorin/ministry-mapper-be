@@ -16,6 +16,8 @@ import (
 )
 
 func RegisterDomainHooks(app core.App) {
+	registerAuditHooks(app)
+
 	// Sign-in emails go through PocketBase's mailer, not MailerSend.
 	app.OnMailerSend().BindFunc(func(e *core.MailerEvent) error {
 		e.Message.Subject = appenv.MarkSubject(e.Message.Subject)

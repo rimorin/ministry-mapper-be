@@ -1,7 +1,10 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
+
+	"ministry-mapper/internal/audit"
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
@@ -32,6 +35,7 @@ func HandleDeleteTerritory(e *core.RequestEvent, app core.App) error {
 	}
 
 	err = app.RunInTransaction(func(txApp core.App) error {
+		removed := audit.RemovedWith(txApp, "territories", territoryId)
 		params := dbx.Params{"id": territoryId}
 		for _, q := range []string{
 			"DELETE FROM address_options WHERE map IN (SELECT id FROM maps WHERE territory = {:id})",
@@ -45,6 +49,16 @@ func HandleDeleteTerritory(e *core.RequestEvent, app core.App) error {
 			}
 		}
 		if err := logTerritoryEvent(txApp, territory, "deleted", nil, e.Auth, types.NowDateTime()); err != nil {
+			return err
+		}
+		if err := audit.Write(txApp, e, audit.Entry{
+			Action:       "territory.delete",
+			Collection:   "territories",
+			Record:       territoryId,
+			Congregation: territory.GetString("congregation"),
+			Summary: fmt.Sprintf("Deleted territory %s %q%s",
+				territory.GetString("code"), territory.GetString("description"), removed),
+		}); err != nil {
 			return err
 		}
 		return txApp.Delete(territory)

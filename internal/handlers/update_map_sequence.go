@@ -3,6 +3,8 @@ package handlers
 import (
 	"net/http"
 
+	"ministry-mapper/internal/audit"
+
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -69,7 +71,17 @@ func HandleUpdateTerritoryMapSequence(e *core.RequestEvent, app core.App) error 
 				return err
 			}
 		}
-		return nil
+		territory, err := txApp.FindRecordById("territories", data.TerritoryId)
+		if err != nil {
+			return err
+		}
+		return audit.Write(txApp, e, audit.Entry{
+			Action:       "territory.maps_reorder",
+			Collection:   "territories",
+			Record:       data.TerritoryId,
+			Congregation: congId,
+			Summary:      "Reordered the maps of territory " + territory.GetString("code"),
+		})
 	})
 	if err != nil {
 		return newServerError(err)
