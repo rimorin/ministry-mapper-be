@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"ministry-mapper/internal/audit"
+
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
@@ -66,7 +68,13 @@ func HandleMapCodeRename(c *core.RequestEvent, app core.App) error {
 				return err
 			}
 		}
-		return nil
+		return audit.Write(txApp, c, audit.Entry{
+			Action:       "map.code_rename",
+			Collection:   "maps",
+			Record:       req.Map,
+			Congregation: mapData.GetString("congregation"),
+			Summary:      "Renamed " + req.From + " to " + to + " in map " + mapName(txApp, req.Map),
+		})
 	})
 	if err != nil {
 		return newServerError(err)

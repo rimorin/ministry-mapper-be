@@ -161,6 +161,7 @@ Each job runs only while its LaunchDarkly flag is on. Start times are staggered,
 | `processInactiveUsers` | `30 18 * * *` | 02:30 daily | `enable-inactive-user-processing` | Warns, then disables, inactive accounts |
 | `processNewAddresses` | `0 19 * * *` | 03:00 daily | `enable-new-addresses-notification` | Emails the addresses added in the app in the last 24 hours |
 | `cleanUpAssistantQuestions` | `30 19 * * *` | 03:30 daily | `enable-assistant-cleanup` | Deletes assistant questions past their retention period |
+| `cleanUpAuditLog` | `45 19 * * *` | 03:45 daily | `enable-audit-cleanup` | Deletes `audit_log` rows older than a year |
 | `checkDatabaseIntegrity` | `15 20 * * *` | 04:15 daily | `enable-db-integrity-check` | Runs SQLite `PRAGMA quick_check` on `data.db` and reports damage to Sentry, while the 7-day Litestream backups still hold a clean copy |
 | `pingRealtimeClients` | `* * * * *` | Every minute | `enable-realtime-ping` | Sends each open realtime connection a ping, so Cloudflare's 125 s limit doesn't drop it |
 
@@ -304,6 +305,8 @@ The seed data is in `migrations/initial_test_data.go`, with fixed ids that are s
 | Accounts (password `Test1234!`) | `admin@alpha.test`, `conductor@alpha.test`, `readonly@alpha.test`, `publisher@alpha.test`, `admin@beta.test`, `xcong@beta.test` |
 
 ## Security
+
+Every change to congregation data, every sign-in (and refused sign-in) and each job that disables or deletes an account writes a row to `audit_log`: who did it, from where (app, assistant, link, dashboard or system), what changed and a plain summary. Superusers read it in the PocketBase dashboard. Notes and message text are never copied in, only that they changed. Address status taps stay in `addresses_log`, which also records the account or link behind each tap. The front end sends `X-Source: assistant` on the assistant's writes.
 
 Never commit `.env` files or keys. To report a vulnerability, see the [security policy](https://github.com/rimorin/ministry-mapper-v2/blob/master/SECURITY.md).
 

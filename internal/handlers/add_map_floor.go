@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
+	"ministry-mapper/internal/audit"
+
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
@@ -110,7 +112,13 @@ func HandleMapFloor(e *core.RequestEvent, app core.App) error {
 				return err
 			}
 		}
-		return nil
+		return audit.Write(txApp, e, audit.Entry{
+			Action:       "map.floor_add",
+			Collection:   "maps",
+			Record:       mapId,
+			Congregation: mapData.GetString("congregation"),
+			Summary:      fmt.Sprintf("Added floor %d to map %s with %d homes", floor, mapName(txApp, mapId), len(addresses)),
+		})
 	})
 
 	if err != nil {

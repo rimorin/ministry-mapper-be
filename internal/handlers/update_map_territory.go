@@ -3,6 +3,8 @@ package handlers
 import (
 	"net/http"
 
+	"ministry-mapper/internal/audit"
+
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
@@ -59,6 +61,7 @@ func HandleMapTerritoryUpdate(e *core.RequestEvent, app core.App) error {
 		return apis.NewNotFoundError("Error fetching address", nil)
 	}
 
+	movedMap := mapName(app, data.Map)
 	err = app.RunInTransaction(func(txApp core.App) error {
 		for _, addressRecord := range addressRecords {
 			addressRecord.Set("territory", newTerritory)
@@ -73,7 +76,17 @@ func HandleMapTerritoryUpdate(e *core.RequestEvent, app core.App) error {
 		if err := txApp.Save(mapDetails); err != nil {
 			return err
 		}
-		return nil
+		destination, err := txApp.FindRecordById("territories", newTerritory)
+		if err != nil {
+			return err
+		}
+		return audit.Write(txApp, e, audit.Entry{
+			Action:       "map.move",
+			Collection:   "maps",
+			Record:       data.Map,
+			Congregation: congregation,
+			Summary:      "Moved map " + movedMap + " to territory " + destination.GetString("code"),
+		})
 	})
 
 	if err != nil {

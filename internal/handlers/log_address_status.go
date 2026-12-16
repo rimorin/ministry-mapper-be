@@ -44,6 +44,8 @@ func LogAddressStatusChange(e *core.RecordEvent) {
 	logRecord.Set("old_tries", oldTries)
 	logRecord.Set("new_tries", newTries)
 	logRecord.Set("changed_by", e.Record.Get("updated_by"))
+	logRecord.Set("changed_by_user", e.Record.GetString(changedByUserKey))
+	logRecord.Set("link", e.Record.GetString(changedViaLinkKey))
 
 	if err := e.App.Save(logRecord); err != nil {
 		sentry.CaptureException(err)

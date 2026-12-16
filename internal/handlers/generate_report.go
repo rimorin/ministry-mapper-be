@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
+	"ministry-mapper/internal/audit"
+
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -66,6 +68,17 @@ func HandleGenerateReport(c *core.RequestEvent, app core.App, generator ReportGe
 	token := security.RandomString(16)
 	if app.Store().GetOrSet(inflightKey, func() any { return token }) != token {
 		return apis.NewApiError(http.StatusConflict, "A report for this congregation is already being generated", nil)
+	}
+	// The report emails the congregation's data out, so asking for it is recorded.
+	if err := audit.Write(app, c, audit.Entry{
+		Action:       "report.request",
+		Collection:   "congregations",
+		Record:       congregationID,
+		Congregation: congregationID,
+		Summary:      "Asked for the " + congregation.GetString("name") + " report by email",
+	}); err != nil {
+		app.Store().Remove(inflightKey)
+		return newServerError(err)
 	}
 
 	go func() {

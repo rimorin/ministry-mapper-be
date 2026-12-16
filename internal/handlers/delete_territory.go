@@ -1,7 +1,10 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
+
+	"ministry-mapper/internal/audit"
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
@@ -32,6 +35,24 @@ func HandleDeleteTerritory(e *core.RequestEvent, app core.App) error {
 	}
 
 	err = app.RunInTransaction(func(txApp core.App) error {
+		// Counted first: the deletes below leave nothing to count.
+		var removed struct {
+			Maps     int `db:"maps"`
+			Homes    int `db:"homes"`
+			Notes    int `db:"notes"`
+			Links    int `db:"links"`
+			Messages int `db:"messages"`
+		}
+		if err := txApp.DB().NewQuery(`
+			SELECT
+				(SELECT COUNT(*) FROM maps WHERE territory = {:id}) AS maps,
+				(SELECT COUNT(*) FROM addresses WHERE territory = {:id}) AS homes,
+				(SELECT COUNT(*) FROM addresses WHERE territory = {:id} AND notes != '') AS notes,
+				(SELECT COUNT(*) FROM assignments WHERE map IN (SELECT id FROM maps WHERE territory = {:id})) AS links,
+				(SELECT COUNT(*) FROM messages WHERE map IN (SELECT id FROM maps WHERE territory = {:id})) AS messages
+		`).Bind(dbx.Params{"id": territoryId}).One(&removed); err != nil {
+			return err
+		}
 		params := dbx.Params{"id": territoryId}
 		for _, q := range []string{
 			"DELETE FROM address_options WHERE map IN (SELECT id FROM maps WHERE territory = {:id})",
@@ -45,6 +66,17 @@ func HandleDeleteTerritory(e *core.RequestEvent, app core.App) error {
 			}
 		}
 		if err := logTerritoryEvent(txApp, territory, "deleted", nil, e.Auth, types.NowDateTime()); err != nil {
+			return err
+		}
+		if err := audit.Write(txApp, e, audit.Entry{
+			Action:       "territory.delete",
+			Collection:   "territories",
+			Record:       territoryId,
+			Congregation: territory.GetString("congregation"),
+			Summary: fmt.Sprintf("Deleted territory %s %q with %d maps, %d homes (%d with notes), %d live links and %d messages",
+				territory.GetString("code"), territory.GetString("description"),
+				removed.Maps, removed.Homes, removed.Notes, removed.Links, removed.Messages),
+		}); err != nil {
 			return err
 		}
 		return txApp.Delete(territory)

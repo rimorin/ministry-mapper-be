@@ -1,8 +1,11 @@
 package handlers
 
 import (
+	"fmt"
 	"log"
 	"net/http"
+
+	"ministry-mapper/internal/audit"
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
@@ -56,6 +59,7 @@ func HandleResetMap(e *core.RequestEvent, app core.App) error {
 				record.Set("status", "not_done")
 				record.Set("not_home_tries", 0)
 				record.Set("updated_by", userName)
+				tagAddressActor(e, record)
 				if err := txApp.SaveNoValidate(record); err != nil {
 					return err
 				}
@@ -64,7 +68,16 @@ func HandleResetMap(e *core.RequestEvent, app core.App) error {
 			if err != nil {
 				return err
 			}
-			return recordMapReset(txApp, territory, mapId, e.Auth)
+			if err := recordMapReset(txApp, territory, mapId, e.Auth); err != nil {
+				return err
+			}
+			return audit.Write(txApp, e, audit.Entry{
+				Action:       "map.reset",
+				Collection:   "maps",
+				Record:       mapId,
+				Congregation: mapData.GetString("congregation"),
+				Summary:      fmt.Sprintf("Reset map %s: %d homes back to not done", mapName(txApp, mapId), len(records)),
+			})
 		})
 	})
 
@@ -145,6 +158,7 @@ func HandleResetTerritory(c *core.RequestEvent, app core.App) error {
 				record.Set("status", "not_done")
 				record.Set("not_home_tries", 0)
 				record.Set("updated_by", userName)
+				tagAddressActor(c, record)
 				if err := txApp.SaveNoValidate(record); err != nil {
 					return err
 				}
@@ -153,7 +167,16 @@ func HandleResetTerritory(c *core.RequestEvent, app core.App) error {
 			if err != nil {
 				return err
 			}
-			return startTerritoryRound(txApp, current, c.Auth)
+			if err := startTerritoryRound(txApp, current, c.Auth); err != nil {
+				return err
+			}
+			return audit.Write(txApp, c, audit.Entry{
+				Action:       "territory.reset",
+				Collection:   "territories",
+				Record:       territoryId,
+				Congregation: territory.GetString("congregation"),
+				Summary:      fmt.Sprintf("Reset territory %s: %d homes on %d maps back to not done", territory.GetString("code"), len(records), len(mapIDSet)),
+			})
 		})
 	})
 

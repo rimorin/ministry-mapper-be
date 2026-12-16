@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 
+	"ministry-mapper/internal/audit"
+
 	validation "ganigeorgiev.com/pocketbase/ozzo-validation/v4"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -92,6 +94,7 @@ func HandleUpdateAddress(c *core.RequestEvent, app core.App) error {
 			}
 		}
 
+		notesChanged := address.GetString("notes") != req.Notes
 		address.Set("notes", req.Notes)
 		address.Set("status", req.Status)
 		address.Set("not_home_tries", req.NotHomeTries)
@@ -102,8 +105,22 @@ func HandleUpdateAddress(c *core.RequestEvent, app core.App) error {
 			address.Set("coordinates", req.Coordinates)
 		}
 		address.Set("updated_by", actor)
+		tagAddressActor(c, address)
 
-		return txApp.SaveNoValidate(address)
+		if err := txApp.SaveNoValidate(address); err != nil {
+			return err
+		}
+		// Status taps are in addresses_log; only a notes change gets a row.
+		if !notesChanged {
+			return nil
+		}
+		return audit.Write(txApp, c, audit.Entry{
+			Action:       "address.notes",
+			Collection:   "addresses",
+			Record:       address.Id,
+			Congregation: congregation,
+			Summary:      "Changed the notes on " + address.GetString("code") + " in map " + mapName(txApp, req.MapId),
+		})
 	})
 
 	if err != nil {

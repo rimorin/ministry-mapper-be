@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 
+	"ministry-mapper/internal/audit"
+
 	"ganigeorgiev.com/pocketbase/dbx"
 	validation "ganigeorgiev.com/pocketbase/ozzo-validation/v4"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
@@ -154,7 +156,13 @@ func HandleCreateAddress(c *core.RequestEvent, app core.App) error {
 			}
 		}
 
-		return nil
+		return audit.Write(txApp, c, audit.Entry{
+			Action:       "address.add",
+			Collection:   "addresses",
+			Record:       record.Id,
+			Congregation: mapRecord.GetString("congregation"),
+			Summary:      "Added " + req.Code + " to map " + mapName(txApp, req.MapId),
+		})
 	})
 
 	if err != nil {

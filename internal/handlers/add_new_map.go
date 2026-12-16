@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"ministry-mapper/internal/audit"
+
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -234,7 +236,13 @@ func HandleNewMap(c *core.RequestEvent, app core.App) error {
 			}
 		}
 
-		return nil
+		return audit.Write(txApp, c, audit.Entry{
+			Action:       "map.create",
+			Collection:   "maps",
+			Record:       mapRecord.Id,
+			Congregation: congregation,
+			Summary:      fmt.Sprintf("Created map %s with %d homes", mapName(txApp, mapRecord.Id), len(levels)*len(sequenceArray)),
+		})
 	})
 
 	if err != nil {

@@ -5,6 +5,8 @@ import (
 	"log"
 	"net/http"
 
+	"ministry-mapper/internal/audit"
+
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -165,7 +167,13 @@ func HandleMapUpdateSequence(e *core.RequestEvent, app core.App) error {
 				}
 			}
 		}
-		return nil
+		return audit.Write(txApp, e, audit.Entry{
+			Action:       "map.codes_reorder",
+			Collection:   "maps",
+			Record:       data.MapId,
+			Congregation: mapData.GetString("congregation"),
+			Summary:      "Reordered the units of map " + mapName(txApp, data.MapId),
+		})
 	})
 
 	if err != nil {
@@ -222,13 +230,25 @@ func HandleMapDelete(c *core.RequestEvent, app core.App) error {
 		return apis.NewNotFoundError("Error fetching address", nil)
 	}
 
+	withNotes := 0
+	for _, addressRecord := range addressRecords {
+		if addressRecord.GetString("notes") != "" {
+			withNotes++
+		}
+	}
 	err = app.RunInTransaction(func(txApp core.App) error {
 		for _, addressRecord := range addressRecords {
 			if err := txApp.Delete(addressRecord); err != nil {
 				return err
 			}
 		}
-		return nil
+		return audit.Write(txApp, c, audit.Entry{
+			Action:       "map.code_delete",
+			Collection:   "maps",
+			Record:       mapId,
+			Congregation: mapData.GetString("congregation"),
+			Summary:      fmt.Sprintf("Deleted %s from map %s: %d homes, %d with notes", code, mapName(txApp, mapId), len(addressRecords), withNotes),
+		})
 	})
 
 	if err != nil {
