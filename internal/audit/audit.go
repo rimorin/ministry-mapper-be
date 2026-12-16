@@ -5,14 +5,16 @@ package audit
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 
+	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
-// SourceHeader marks a request the admin assistant made. The browser sets it,
+// sourceHeader marks a request the admin assistant made. The browser sets it,
 // so it labels a row and proves nothing.
-const SourceHeader = "X-Source"
+const sourceHeader = "X-Source"
 
 // Entry is one change. Action is "<thing>.<verb>", such as "map.reset".
 type Entry struct {
@@ -31,7 +33,7 @@ func Write(app core.App, e *core.RequestEvent, entry Entry) error {
 	if err != nil {
 		return err
 	}
-	setActor(row, e)
+	setActor(row, e.Auth, e.Request.Header.Get("link-id"), Source(e))
 	return app.SaveNoValidate(row)
 }
 
@@ -42,18 +44,10 @@ func WriteSignIn(app core.App, e *core.RequestEvent, entry Entry, account *core.
 	if err != nil {
 		return err
 	}
-	row.Set("actor_type", "anonymous")
-	if account != nil {
-		row.Set("actor_type", "user")
-		row.Set("actor", account.Id)
-		if account.IsSuperuser() {
-			row.Set("actor_type", "superuser")
-			row.Set("actor", "")
-		}
-		email = account.Email()
+	setActor(row, account, "", "app")
+	if account == nil {
+		row.Set("actor_email", email)
 	}
-	row.Set("actor_email", email)
-	row.Set("source", "app")
 	row.Set("ip", e.RealIP())
 	// Anyone may try to sign in, so the header is cut to what a browser sends:
 	// a forged one could otherwise fill a year of rows.
@@ -65,29 +59,28 @@ func WriteSignIn(app core.App, e *core.RequestEvent, entry Entry, account *core.
 	return app.SaveNoValidate(row)
 }
 
-func setActor(row *core.Record, e *core.RequestEvent) {
-	link := e.Request.Header.Get("link-id")
+func setActor(row *core.Record, auth *core.Record, link, source string) {
 	switch {
-	case e.Auth != nil && e.Auth.IsSuperuser():
+	case auth != nil && auth.IsSuperuser():
 		row.Set("actor_type", "superuser")
-	case e.Auth != nil:
+	case auth != nil:
 		row.Set("actor_type", "user")
-		row.Set("actor", e.Auth.Id)
+		row.Set("actor", auth.Id)
 	case link != "":
 		row.Set("actor_type", "link")
 	default:
 		row.Set("actor_type", "anonymous")
 	}
-	if e.Auth != nil {
-		row.Set("actor_email", e.Auth.Email())
+	if auth != nil {
+		row.Set("actor_email", auth.Email())
 	}
 	row.Set("link", link)
-	row.Set("source", Source(e))
+	row.Set("source", source)
 }
 
 // Source is where a request came from: "assistant" or "app".
 func Source(e *core.RequestEvent) string {
-	if e.Request.Header.Get(SourceHeader) == "assistant" {
+	if e.Request.Header.Get(sourceHeader) == "assistant" {
 		return "assistant"
 	}
 	return "app"
@@ -165,4 +158,45 @@ func Label(record *core.Record) string {
 		}
 	}
 	return record.Id
+}
+
+var removedCounts = map[string][]struct{ label, query string }{
+	"congregations": {
+		{"territories", "SELECT COUNT(*) FROM territories WHERE congregation = {:id}"},
+		{"maps", "SELECT COUNT(*) FROM maps WHERE congregation = {:id}"},
+		{"homes", "SELECT COUNT(*) FROM addresses WHERE congregation = {:id}"},
+		{"roles", "SELECT COUNT(*) FROM roles WHERE congregation = {:id}"},
+	},
+	"territories": {
+		{"maps", "SELECT COUNT(*) FROM maps WHERE territory = {:id}"},
+		{"homes", "SELECT COUNT(*) FROM addresses WHERE territory = {:id}"},
+		{"homes with notes", "SELECT COUNT(*) FROM addresses WHERE territory = {:id} AND notes != ''"},
+		{"live links", "SELECT COUNT(*) FROM assignments WHERE map IN (SELECT id FROM maps WHERE territory = {:id})"},
+		{"messages", "SELECT COUNT(*) FROM messages WHERE map IN (SELECT id FROM maps WHERE territory = {:id})"},
+	},
+	"maps": {
+		{"homes", "SELECT COUNT(*) FROM addresses WHERE map = {:id}"},
+		{"homes with notes", "SELECT COUNT(*) FROM addresses WHERE map = {:id} AND notes != ''"},
+		{"live links", "SELECT COUNT(*) FROM assignments WHERE map = {:id}"},
+		{"messages", "SELECT COUNT(*) FROM messages WHERE map = {:id}"},
+	},
+	"users": {
+		{"roles", "SELECT COUNT(*) FROM roles WHERE user = {:id}"},
+	},
+}
+
+// RemovedWith is what a delete takes with it, as ", with 4 maps, 312 homes".
+// Call it before the delete, since nothing is left to count after it.
+func RemovedWith(app core.App, collection, id string) string {
+	var parts []string
+	for _, count := range removedCounts[collection] {
+		var n int
+		if err := app.DB().NewQuery(count.query).Bind(dbx.Params{"id": id}).Row(&n); err == nil && n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, count.label))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return ", with " + strings.Join(parts, ", ")
 }

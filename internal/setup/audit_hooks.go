@@ -9,7 +9,6 @@ import (
 
 	"ministry-mapper/internal/audit"
 
-	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/hook"
@@ -49,7 +48,7 @@ func registerAuditHooks(app core.App) {
 				before := e.Record.Original()
 				removed := ""
 				if verb == "delete" {
-					removed = removedWith(txApp, e.Record)
+					removed = audit.RemovedWith(txApp, e.Collection.Name, e.Record.Id)
 				}
 				if err := e.Next(); err != nil {
 					return err
@@ -188,42 +187,4 @@ func congregationOf(record *core.Record) string {
 		return record.Id
 	}
 	return record.GetString("congregation")
-}
-
-// What a delete takes with it through cascades, as ", with 4 maps, 312 homes".
-// Counted before the delete, since nothing is left to count after it.
-var removedCounts = map[string][]struct{ label, query string }{
-	"congregations": {
-		{"territories", "SELECT COUNT(*) FROM territories WHERE congregation = {:id}"},
-		{"maps", "SELECT COUNT(*) FROM maps WHERE congregation = {:id}"},
-		{"homes", "SELECT COUNT(*) FROM addresses WHERE congregation = {:id}"},
-		{"roles", "SELECT COUNT(*) FROM roles WHERE congregation = {:id}"},
-	},
-	"territories": {
-		{"maps", "SELECT COUNT(*) FROM maps WHERE territory = {:id}"},
-		{"homes", "SELECT COUNT(*) FROM addresses WHERE territory = {:id}"},
-		{"live links", "SELECT COUNT(*) FROM assignments WHERE map IN (SELECT id FROM maps WHERE territory = {:id})"},
-	},
-	"maps": {
-		{"homes", "SELECT COUNT(*) FROM addresses WHERE map = {:id}"},
-		{"live links", "SELECT COUNT(*) FROM assignments WHERE map = {:id}"},
-		{"messages", "SELECT COUNT(*) FROM messages WHERE map = {:id}"},
-	},
-	"users": {
-		{"roles", "SELECT COUNT(*) FROM roles WHERE user = {:id}"},
-	},
-}
-
-func removedWith(app core.App, record *core.Record) string {
-	var parts []string
-	for _, count := range removedCounts[record.Collection().Name] {
-		var n int
-		if err := app.DB().NewQuery(count.query).Bind(dbx.Params{"id": record.Id}).Row(&n); err == nil && n > 0 {
-			parts = append(parts, fmt.Sprintf("%d %s", n, count.label))
-		}
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return ", with " + strings.Join(parts, ", ")
 }
