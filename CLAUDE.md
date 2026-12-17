@@ -18,6 +18,7 @@ Before implementing:
 - If multiple interpretations exist, present them - don't pick silently.
 - If a simpler approach exists, say so. Push back when warranted.
 - If something is unclear, stop. Name what's confusing. Ask.
+- When the choice depends on how a library or platform behaves (PocketBase, SQLite, Go, Litestream), check its docs, source or discussions before recommending, and name the source in one line.
 
 ### 2. Simplicity First
 
@@ -131,7 +132,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## Conventions
 - Conventional Commits (`fix:`, `feat:`, `chore:`). No AI co-author trailers. Keep messages simple: a subject plus at most one short paragraph.
-- Finish what was asked: when the user asks to build, fix or apply something, or approves a plan, carry it through (implement, run the checks above and `code-review`, then commit and push to the branch in use, a feature branch or `staging`) without asking again. Run `code-review` at medium on the change's own diff (its commits or files, not the whole branch), once the change is finished. Re-check a fix with the checks above, adding `code-review` at low on the fix's diff only if it changes behaviour. After two review rounds that each bring new findings, stop and report. List findings in older work for the user rather than fixing them in the same loop. Ask first only for force-pushes, anything on `master`, Coolify or production changes, deleting branches or data, and choices the request leaves open.
+- Finish what was asked: when the user asks to build, fix or apply something, or approves a plan, carry it through (implement, run the checks above and `code-review`, then commit and push to the branch in use, a feature branch or `staging`) without asking again. Pushing to `staging` is part of finishing, so never end with "Shall I push?". Run `code-review` at medium on the change's own diff (its commits or files, not the whole branch), once the change is finished. Re-check a fix with the checks above, adding `code-review` at low on the fix's diff only if it changes behaviour. After two review rounds that each bring new findings, stop and report. List findings in older work for the user rather than fixing them in the same loop. Ask first only for force-pushes, anything on `master`, Coolify or production changes, deleting branches or data, and choices the request leaves open.
 - Write it lean the first time (Simplicity First, the comment rule below); `/tidy` is the clean-up pass for finished work.
 - Comments record what the code cannot show — the constraint that forced this shape — not the investigation that found it, and not a restatement of the diff. Explain a thing once: a general rule belongs in this file, not repeated in every file that obeys it.
 - The README is tracked as `readme.md`; on this case-insensitive filesystem `git add README.md` stages nothing.
