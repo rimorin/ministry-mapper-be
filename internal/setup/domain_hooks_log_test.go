@@ -35,8 +35,8 @@ func TestDomainHook_LogAssignmentCreatedDeleted(t *testing.T) {
 				"Content-Type":  "application/json",
 				"Authorization": adminToken,
 			},
-			TestAppFactory: setupTestApp,
-			ExpectedStatus: 200,
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  200,
 			ExpectedContent: []string{`"collectionName":"assignments"`},
 			AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
 				logs, err := app.FindRecordsByFilter("assignments_log", "action = 'assigned'", "", 0, 0)
@@ -225,8 +225,8 @@ func TestDomainHook_LogRole(t *testing.T) {
 				"Content-Type":  "application/json",
 				"Authorization": adminToken,
 			},
-			TestAppFactory: setupTestApp,
-			ExpectedStatus: 200,
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  200,
 			ExpectedContent: []string{`"collectionName":"roles"`},
 			AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
 				logs, err := app.FindRecordsByFilter("roles_log", "action = 'granted'", "", 0, 0)
@@ -263,8 +263,8 @@ func TestDomainHook_LogRole(t *testing.T) {
 				"Content-Type":  "application/json",
 				"Authorization": adminToken,
 			},
-			TestAppFactory: setupTestApp,
-			ExpectedStatus: 200,
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  200,
 			ExpectedContent: []string{`"collectionName":"roles"`},
 			AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
 				logs, err := app.FindRecordsByFilter("roles_log", "action = 'changed'", "", 0, 0)
@@ -292,8 +292,8 @@ func TestDomainHook_LogRole(t *testing.T) {
 				"Content-Type":  "application/json",
 				"Authorization": adminToken,
 			},
-			TestAppFactory: setupTestApp,
-			ExpectedStatus: 200,
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  200,
 			ExpectedContent: []string{`"collectionName":"roles"`},
 			AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
 				logs, err := app.FindRecordsByFilter("roles_log", "id != ''", "", 0, 0)
