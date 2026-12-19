@@ -175,7 +175,7 @@ func HandleTerritoryQuicklink(c *core.RequestEvent, app core.App, notify Assigne
 			return apis.NewNotFoundError("No maps found for territory", nil)
 		}
 
-		bestMap = findBestMapFrom(maps, origin, settings.completionThreshold)
+		bestMap = findBestMap(maps, origin, settings.completionThreshold)
 		// Nothing is left anywhere: a link would send someone to a map with no
 		// home to call on. Maps past the threshold that still have homes are given.
 		if bestMap.tier == tierDone {
@@ -344,19 +344,13 @@ func mapTier(m *MapWithDistance, completionThreshold int) (tier, remaining int) 
 // depend on the order the query returns rows in.
 //
 // A map without usable coordinates is the farthest candidate but stays eligible:
-// with no distance to measure, the detour limit cannot rule it out.
+// with no distance to measure, the detour limit cannot rule it out. With no
+// origin (the caller did not say where they stand) every map is as far as any
+// other, so the choice falls to the rest of the order.
 //
 // Uses separate passes to avoid order-dependent results that a single greedy pass
 // produces when the 50m proximity window straddles multiple maps at different distances.
-func findBestMap(maps []MapWithDistance, currentLat, currentLong float64, completionThreshold int) *MapWithDistance {
-	return findBestMapFrom(maps, &Coordinates{Lat: currentLat, Lng: currentLong}, completionThreshold)
-}
-
-// findBestMapFrom is findBestMap for a caller who may not have said where they
-// stand. With no origin every map is as far as any other, so the choice falls
-// to the rest of the order: fewest assignments, most addresses left, lowest
-// progress, territory map order.
-func findBestMapFrom(maps []MapWithDistance, origin *Coordinates, completionThreshold int) *MapWithDistance {
+func findBestMap(maps []MapWithDistance, origin *Coordinates, completionThreshold int) *MapWithDistance {
 	// Pass 1: locate and classify each map.
 	lowestTier := tierDone
 	for i := range maps {

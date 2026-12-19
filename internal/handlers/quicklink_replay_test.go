@@ -110,7 +110,7 @@ func TestQuicklinkReplay(t *testing.T) {
 			callers++
 
 			maps := slices.Clone(terr.maps)
-			got := findBestMap(maps, here.Lat, here.Lng, terr.threshold)
+			got := findBestMap(maps, &Coordinates{Lat: here.Lat, Lng: here.Lng}, terr.threshold)
 			if got == nil {
 				fail("territory %s: no map selected", terrID)
 				continue
@@ -157,7 +157,7 @@ func TestQuicklinkReplay(t *testing.T) {
 
 			reversed := slices.Clone(terr.maps)
 			slices.Reverse(reversed)
-			if again := findBestMap(reversed, here.Lat, here.Lng, terr.threshold); again.ID != winner.ID {
+			if again := findBestMap(reversed, &Coordinates{Lat: here.Lat, Lng: here.Lng}, terr.threshold); again.ID != winner.ID {
 				fail("territory %s: %s or %s is selected depending on the order the maps are read in", terrID, winner.ID, again.ID)
 			}
 		}

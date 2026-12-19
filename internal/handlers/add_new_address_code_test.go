@@ -21,7 +21,7 @@ func TestCodeFormatRegex(t *testing.T) {
 		{"ABC", true},
 		{"AbC123", true},
 		{"1-2-3", true},
-		
+
 		// Invalid codes
 		{"", false},
 		{"A 1", false},
@@ -64,4 +64,3 @@ func TestCodeFormatRegex(t *testing.T) {
 		})
 	}
 }
-

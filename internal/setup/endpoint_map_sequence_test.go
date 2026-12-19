@@ -158,10 +158,10 @@ func TestHandleUpdateTerritoryMapSequence(t *testing.T) {
 			ExpectedContent: []string{`Map sequences updated`},
 			AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
 				expected := map[string]int{
-					"testmapalphcf01":  1,
-					"testmapalphsc01":  2,
-					"testmapalpha01b":  3,
-					"testmapalpha01a":  4,
+					"testmapalphcf01": 1,
+					"testmapalphsc01": 2,
+					"testmapalpha01b": 3,
+					"testmapalpha01a": 4,
 				}
 				for id, wantSeq := range expected {
 					rec, err := app.FindRecordById("maps", id)

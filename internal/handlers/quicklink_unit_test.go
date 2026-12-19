@@ -65,7 +65,7 @@ func TestHaversineDistance(t *testing.T) {
 }
 
 func TestFindBestMap_EmptyList(t *testing.T) {
-	result := findBestMap(nil, 1.3521, 103.8198, 100)
+	result := findBestMap(nil, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 100)
 	if result != nil {
 		t.Errorf("expected nil for empty maps list, got %+v", result)
 	}
@@ -75,7 +75,7 @@ func TestFindBestMap_SingleMap(t *testing.T) {
 	maps := []MapWithDistance{
 		{ID: "map1", Progress: 50, AssignCount: 0, Coordinates: `{"lat":1.3521,"lng":103.8198}`},
 	}
-	result := findBestMap(maps, 1.3521, 103.8198, 100)
+	result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 100)
 	if result == nil {
 		t.Fatal("expected non-nil result for single map")
 	}
@@ -89,7 +89,7 @@ func TestFindBestMap_FewerAssignmentsWins(t *testing.T) {
 		{ID: "busy", Progress: 10, AssignCount: 3, Coordinates: `{"lat":1.3521,"lng":103.8198}`},
 		{ID: "free", Progress: 80, AssignCount: 0, Coordinates: `{"lat":1.3521,"lng":103.8199}`},
 	}
-	result := findBestMap(maps, 1.3521, 103.8198, 100)
+	result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 100)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -105,7 +105,7 @@ func TestFindBestMap_SameAssignmentsCloserDistanceWins(t *testing.T) {
 		{ID: "near", Progress: 90, AssignCount: 1, Coordinates: `{"lat":1.3545,"lng":103.8198}`},
 	}
 	// User is close to "near"
-	result := findBestMap(maps, 1.3544, 103.8198, 100)
+	result := findBestMap(maps, &Coordinates{Lat: 1.3544, Lng: 103.8198}, 100)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -121,7 +121,7 @@ func TestFindBestMap_SameAssignmentsSameDistanceLowerProgressWins(t *testing.T) 
 		{ID: "low_progress", Progress: 20, AssignCount: 1, Coordinates: `{"lat":1.3522,"lng":103.8198}`},
 	}
 	// User is equidistant (roughly)
-	result := findBestMap(maps, 1.35215, 103.8198, 100)
+	result := findBestMap(maps, &Coordinates{Lat: 1.35215, Lng: 103.8198}, 100)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -156,7 +156,7 @@ func TestFindBestMap_OrderIndependent(t *testing.T) {
 	}
 
 	for _, maps := range orderings {
-		result := findBestMap(maps, userLat, userLng, 100)
+		result := findBestMap(maps, &Coordinates{Lat: userLat, Lng: userLng}, 100)
 		if result == nil {
 			t.Fatal("expected non-nil result")
 		}
@@ -178,7 +178,7 @@ func TestFindBestMap_UnlocatedRanksBehindLocated(t *testing.T) {
 			{ID: "unlocated", Progress: 10, AssignCount: 0, Coordinates: raw},
 			{ID: "located", Progress: 50, AssignCount: 0, Coordinates: `{"lat":1.3600,"lng":103.8198}`}, // ~880m
 		}
-		result := findBestMap(maps, 1.3521, 103.8198, 100)
+		result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 100)
 		if result == nil {
 			t.Fatalf("coordinates %q: expected non-nil result", raw)
 		}
@@ -195,7 +195,7 @@ func TestFindBestMap_AllUnlocated(t *testing.T) {
 		{ID: "more_done", Progress: 20, AssignCount: 0, Coordinates: `not-json`},
 		{ID: "less_done", Progress: 10, AssignCount: 0, Coordinates: `null`},
 	}
-	result := findBestMap(maps, 1.3521, 103.8198, 100)
+	result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 100)
 	if result == nil {
 		t.Fatal("expected a map even though none has coordinates")
 	}
@@ -215,7 +215,7 @@ func TestFindBestMap_UnlocatedIdleBeatsLocatedBusy(t *testing.T) {
 			{ID: "unlocated_idle", Progress: 10, AssignCount: 0, Coordinates: raw},
 			{ID: "located_busy", Progress: 50, AssignCount: 1, Coordinates: `{"lat":1.3521,"lng":103.8198}`},
 		}
-		result := findBestMap(maps, 1.3521, 103.8198, 100)
+		result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 100)
 		if result == nil {
 			t.Fatalf("coordinates %q: expected non-nil result", raw)
 		}
@@ -230,7 +230,7 @@ func TestFindBestMap_ZeroZeroIsARealLocation(t *testing.T) {
 		{ID: "origin", AssignCount: 0, Coordinates: `{"lat":0,"lng":0}`},
 		{ID: "unlocated", AssignCount: 0, Coordinates: `{}`},
 	}
-	result := findBestMap(maps, 0.0001, 0.0001, 100)
+	result := findBestMap(maps, &Coordinates{Lat: 0.0001, Lng: 0.0001}, 100)
 	if result == nil || result.ID != "origin" {
 		t.Fatalf("expected 'origin', got %+v", result)
 	}
@@ -248,7 +248,7 @@ func TestFindBestMap_ProximityBandIncludes(t *testing.T) {
 		{ID: "closest", Progress: 80, AssignCount: 0, Coordinates: `{"lat":1.3521,"lng":103.8198}`},  // 0m
 		{ID: "in_band", Progress: 20, AssignCount: 0, Coordinates: `{"lat":1.35237,"lng":103.8198}`}, // ~30m
 	}
-	result := findBestMap(maps, 1.3521, 103.8198, 100)
+	result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 100)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -266,7 +266,7 @@ func TestFindBestMap_ProximityBandExcludes(t *testing.T) {
 		{ID: "closest", Progress: 80, AssignCount: 0, Coordinates: `{"lat":1.3521,"lng":103.8198}`},   // 0m
 		{ID: "out_band", Progress: 20, AssignCount: 0, Coordinates: `{"lat":1.35300,"lng":103.8198}`}, // ~100m
 	}
-	result := findBestMap(maps, 1.3521, 103.8198, 100)
+	result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 100)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -293,7 +293,7 @@ func TestFindBestMap_FinishedMapNotOffered(t *testing.T) {
 		{ID: "finished", Progress: 100, AssignCount: 0, Coordinates: atUser, Aggregates: aggregatesJSON(0)},
 		{ID: "has_work", Progress: 40, AssignCount: 2, Coordinates: away100m, Aggregates: aggregatesJSON(4)},
 	}
-	result := findBestMap(maps, 1.3521, 103.8198, 100)
+	result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 100)
 	if result == nil || result.ID != "has_work" {
 		t.Fatalf("expected 'has_work', got %+v", result)
 	}
@@ -307,7 +307,7 @@ func TestFindBestMap_AllFinishedFallsBackToAll(t *testing.T) {
 		{ID: "far", Progress: 100, AssignCount: 0, Coordinates: away100m, Aggregates: aggregatesJSON(0)},
 		{ID: "close", Progress: 100, AssignCount: 0, Coordinates: near30m, Aggregates: aggregatesJSON(0)},
 	}
-	result := findBestMap(maps, 1.3521, 103.8198, 100)
+	result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 100)
 	if result == nil || result.ID != "close" {
 		t.Fatalf("expected 'close', got %+v", result)
 	}
@@ -321,7 +321,7 @@ func TestFindBestMap_UncountedMapIsNotTreatedAsFinished(t *testing.T) {
 			{ID: "uncounted", Progress: 0, AssignCount: 0, Coordinates: atUser, Aggregates: raw},
 			{ID: "has_work", Progress: 40, AssignCount: 1, Coordinates: atUser, Aggregates: aggregatesJSON(3)},
 		}
-		result := findBestMap(maps, 1.3521, 103.8198, 100)
+		result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 100)
 		if result == nil || result.ID != "uncounted" {
 			t.Errorf("aggregates %q: expected 'uncounted' (fewer assignments), got %+v", raw, result)
 		}
@@ -335,7 +335,7 @@ func TestFindBestMap_MoreRemainingWinsWithinBand(t *testing.T) {
 		{ID: "small_untouched", Progress: 0, AssignCount: 0, Coordinates: atUser, Aggregates: aggregatesJSON(10)},
 		{ID: "large_half_done", Progress: 50, AssignCount: 0, Coordinates: near30m, Aggregates: aggregatesJSON(100)},
 	}
-	result := findBestMap(maps, 1.3521, 103.8198, 100)
+	result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 100)
 	if result == nil || result.ID != "large_half_done" {
 		t.Fatalf("expected 'large_half_done', got %+v", result)
 	}
@@ -346,7 +346,7 @@ func TestFindBestMap_RemainingDoesNotOverrideDistance(t *testing.T) {
 		{ID: "close_small", Progress: 0, AssignCount: 0, Coordinates: atUser, Aggregates: aggregatesJSON(10)},
 		{ID: "far_large", Progress: 0, AssignCount: 0, Coordinates: away100m, Aggregates: aggregatesJSON(200)},
 	}
-	result := findBestMap(maps, 1.3521, 103.8198, 100)
+	result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 100)
 	if result == nil || result.ID != "close_small" {
 		t.Fatalf("expected 'close_small', got %+v", result)
 	}
@@ -357,7 +357,7 @@ func TestFindBestMap_RemainingDoesNotOverrideWorkload(t *testing.T) {
 		{ID: "idle_small", Progress: 0, AssignCount: 0, Coordinates: away100m, Aggregates: aggregatesJSON(10)},
 		{ID: "busy_large", Progress: 0, AssignCount: 1, Coordinates: atUser, Aggregates: aggregatesJSON(200)},
 	}
-	result := findBestMap(maps, 1.3521, 103.8198, 100)
+	result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 100)
 	if result == nil || result.ID != "idle_small" {
 		t.Fatalf("expected 'idle_small', got %+v", result)
 	}
@@ -368,7 +368,7 @@ func TestFindBestMap_EqualRemainingLowerProgressWins(t *testing.T) {
 		{ID: "further_along", Progress: 80, AssignCount: 0, Coordinates: atUser, Aggregates: aggregatesJSON(10)},
 		{ID: "less_done", Progress: 20, AssignCount: 0, Coordinates: near30m, Aggregates: aggregatesJSON(10)},
 	}
-	result := findBestMap(maps, 1.3521, 103.8198, 100)
+	result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 100)
 	if result == nil || result.ID != "less_done" {
 		t.Fatalf("expected 'less_done', got %+v", result)
 	}
@@ -393,7 +393,7 @@ func TestFindBestMap_OrderIndependentAcrossAllRules(t *testing.T) {
 			if reverse {
 				slices.Reverse(maps)
 			}
-			result := findBestMap(maps, 1.3521, 103.8198, 100)
+			result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 100)
 			if result == nil || result.ID != "winner" {
 				t.Errorf("rotation %d reverse=%v: expected 'winner', got %+v", start, reverse, result)
 			}
@@ -418,7 +418,7 @@ func TestFindBestMap_ThresholdBoundary(t *testing.T) {
 			{ID: "nearly_done", Progress: tc.progress, AssignCount: 0, Coordinates: atUser, Aggregates: aggregatesJSON(6)},
 			{ID: "has_work", Progress: 40, AssignCount: 2, Coordinates: away100m, Aggregates: aggregatesJSON(30)},
 		}
-		result := findBestMap(maps, 1.3521, 103.8198, 90)
+		result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 90)
 		if result == nil || result.ID != tc.want {
 			t.Errorf("progress %d: expected %q, got %+v", tc.progress, tc.want, result)
 		}
@@ -442,7 +442,7 @@ func TestFindBestMap_SharesNearbyMapRatherThanLongDetour(t *testing.T) {
 		{ID: "near_busy", Progress: 10, AssignCount: 1, Coordinates: atUser, Aggregates: aggregatesJSON(50)},
 		{ID: "far_idle", Progress: 0, AssignCount: 0, Coordinates: away2km, Aggregates: aggregatesJSON(50)},
 	}
-	result := findBestMap(maps, 1.3521, 103.8198, 90)
+	result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 90)
 	if result == nil || result.ID != "near_busy" {
 		t.Fatalf("expected 'near_busy', got %+v", result)
 	}
@@ -463,7 +463,7 @@ func TestFindBestMap_DetourBoundary(t *testing.T) {
 			{ID: "near_busy", Progress: 10, AssignCount: 3, Coordinates: atUser, Aggregates: aggregatesJSON(50)},
 			{ID: "idle", Progress: 0, AssignCount: 0, Coordinates: tc.idleAt, Aggregates: aggregatesJSON(50)},
 		}
-		result := findBestMap(maps, 1.3521, 103.8198, 90)
+		result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 90)
 		if result == nil || result.ID != tc.want {
 			t.Errorf("idle map at %s: expected %q, got %+v", tc.idleAt, tc.want, result)
 		}
@@ -479,7 +479,7 @@ func TestFindBestMap_DetourMeasuredFromNearestUnfinishedMap(t *testing.T) {
 		{ID: "idle_1200m", Progress: 10, AssignCount: 0, Coordinates: away1200, Aggregates: aggregatesJSON(50)},
 		{ID: "idle_2km", Progress: 10, AssignCount: 0, Coordinates: away2km, Aggregates: aggregatesJSON(500)},
 	}
-	result := findBestMap(maps, 1.3521, 103.8198, 90)
+	result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 90)
 	if result == nil || result.ID != "idle_1200m" {
 		t.Fatalf("expected 'idle_1200m', got %+v", result)
 	}
@@ -492,7 +492,7 @@ func TestFindBestMap_LeastBusyWithinReach(t *testing.T) {
 		{ID: "250m_one", Progress: 10, AssignCount: 1, Coordinates: away250m, Aggregates: aggregatesJSON(50)},
 		{ID: "1km_none", Progress: 10, AssignCount: 0, Coordinates: away1km, Aggregates: aggregatesJSON(50)},
 	}
-	result := findBestMap(maps, 1.3521, 103.8198, 90)
+	result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 90)
 	if result == nil || result.ID != "250m_one" {
 		t.Fatalf("expected '250m_one', got %+v", result)
 	}
@@ -506,7 +506,7 @@ func TestFindBestMap_DetourLimitDoesNotExcludeUnlocatedMap(t *testing.T) {
 		{ID: "far_idle", Progress: 0, AssignCount: 0, Coordinates: away2km, Aggregates: aggregatesJSON(50)},
 		{ID: "unlocated_idle", Progress: 0, AssignCount: 0, Coordinates: `null`, Aggregates: aggregatesJSON(50)},
 	}
-	result := findBestMap(maps, 1.3521, 103.8198, 90)
+	result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 90)
 	if result == nil || result.ID != "unlocated_idle" {
 		t.Fatalf("expected 'unlocated_idle', got %+v", result)
 	}
@@ -546,7 +546,7 @@ func TestFindBestMap_RemainingComesFromCompletedAndTotal(t *testing.T) {
 			{ID: "subject", Progress: tc.progress, AssignCount: 0, Coordinates: atUser, Aggregates: tc.aggregates},
 			{ID: "other", Progress: 40, AssignCount: 1, Coordinates: away100m, Aggregates: `{"completed":20,"total":50}`},
 		}
-		result := findBestMap(maps, 1.3521, 103.8198, 90)
+		result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 90)
 		want := "other"
 		if tc.wantWork {
 			want = "subject"
@@ -579,7 +579,7 @@ func TestFindBestMap_FullTieFollowsMapSequenceThenID(t *testing.T) {
 			if reverse {
 				slices.Reverse(maps)
 			}
-			result := findBestMap(maps, 1.3521, 103.8198, 90)
+			result := findBestMap(maps, &Coordinates{Lat: 1.3521, Lng: 103.8198}, 90)
 			if result == nil || result.ID != "b" {
 				t.Errorf("rotation %d reverse=%v: expected 'b' (lowest sequence, then id), got %+v", start, reverse, result)
 			}
@@ -596,7 +596,7 @@ func TestFindBestMapFrom_NoPositionPicksByWorkload(t *testing.T) {
 		{ID: "small", AssignCount: 0, Coordinates: `{"lat":1.3521,"lng":103.8198}`, Aggregates: `{"completed":0,"total":5}`},
 		{ID: "far", AssignCount: 0, Coordinates: `{"lat":1.4521,"lng":103.9198}`, Aggregates: `{"completed":0,"total":30}`},
 	}
-	result := findBestMapFrom(maps, nil, 100)
+	result := findBestMap(maps, nil, 100)
 	if result == nil || result.ID != "far" {
 		t.Fatalf("picked %+v, want the idle map with the most left", result)
 	}
@@ -605,7 +605,7 @@ func TestFindBestMapFrom_NoPositionPicksByWorkload(t *testing.T) {
 	}
 	// Handing that one out makes the next caller take another.
 	maps[2].AssignCount = 1
-	if next := findBestMapFrom(maps, nil, 100); next.ID != "small" {
+	if next := findBestMap(maps, nil, 100); next.ID != "small" {
 		t.Errorf("next pick = %s, want the map still idle", next.ID)
 	}
 }

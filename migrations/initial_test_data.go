@@ -204,7 +204,7 @@ func init() {
 		}
 		for _, mp := range []struct {
 			id, territory, congregation, code, description, mapType string
-			seq                                                      int
+			seq                                                     int
 		}{
 			{"testmapalpha01a", "testterralpha01", seedAlphaCongID, "A", "Blk 100A", "single", 1},
 			{"testmapalpha01b", "testterralpha01", seedAlphaCongID, "B", "Blk 100B", "single", 2},
