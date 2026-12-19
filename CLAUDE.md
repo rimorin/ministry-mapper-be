@@ -126,7 +126,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 ## Tests and CI
 - Unit tests: `go test ./...`. Integration tests sit behind the `testdata` build tag in `internal/setup/` and `internal/jobs/`; run `./scripts/test.sh` (needs the `sqlite3` CLI). It builds with `-tags testdata`, generates `test_pb_data/` from migrations plus seed, runs the tagged tests and removes the DB afterwards.
 - Seed ids are stable and meant to be hard-coded: `testcongalpha01`, `testmapalpha01a`, `admin@alpha.test` / `Test1234!`. Endpoint tests use `tests.ApiScenario`; `setupTestApp` re-registers routes and hooks per test app.
-- CI on PRs to master/staging: `go mod tidy && go mod verify`, `go build`, `go vet`, unit tests, plus the integration job. `go vet` is the only linter; a PostToolUse hook runs `gofmt -l` and `go vet` after each Go edit.
+- CI on PRs to master/staging: `go mod tidy -diff && go mod verify`, `gofmt -l`, `go build`, `go vet`, `deadcode -test -tags testdata` (fails on a function nothing calls, tests included), unit tests, plus the integration job. `go vet` is the only linter (staticcheck was measured 2026-12-19 and found only a naming nit); a PostToolUse hook runs `gofmt -l` and `go vet` after each Go edit.
 - Run locally with `./scripts/start.sh` (exports `.env`, serves on :8090).
 - Releases: `/release` prepares the staging → master PR and, once the user merges it, checks the production deploy, health and Sentry. Merge release PRs with a merge commit, never rebase, so staging stays a plain ancestor of master.
 

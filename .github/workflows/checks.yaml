@@ -22,13 +22,21 @@ jobs:
         cache: true
 
     - name: Tidy and verify dependencies
-      run: go mod tidy && go mod verify
+      run: go mod tidy -diff && go mod verify
+
+    - name: Formatting
+      run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
 
     - name: Build
       run: go build -v ./...
 
     - name: Vet
       run: go vet ./...
+
+    - name: Unused functions
+      run: |
+        out=$(go run golang.org/x/tools/cmd/deadcode@v0.54.0 -test -tags testdata ./...)
+        test -z "$out" || { echo "$out"; exit 1; }
 
     - name: Unit tests
       run: go test -v $(go list ./... | grep -v ministry-mapper/internal/setup)
