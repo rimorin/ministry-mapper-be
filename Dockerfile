@@ -47,8 +47,10 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 # Same Alpine as the builder stage.
 FROM alpine:3.25
 
-# Install tzdata for time zone support and curl for healthchecks
-RUN apk add --no-cache tzdata curl
+# Install tzdata for time zone support and curl for healthchecks.
+# The upgrade takes Alpine's security fixes (e.g. BusyBox) that are newer than
+# the base image's own packages.
+RUN apk upgrade --no-cache && apk add --no-cache tzdata curl
 
 # Set working directory for app
 WORKDIR /app
@@ -60,7 +62,7 @@ COPY --from=builder /app/main .
 COPY --from=builder /app/templates ./templates
 
 # Used by docker-entrypoint.sh to restore data.db on a new server
-COPY --from=litestream/litestream:0.5.20 /usr/local/bin/litestream /usr/local/bin/litestream
+COPY --from=litestream/litestream:0.5.21 /usr/local/bin/litestream /usr/local/bin/litestream
 COPY --chmod=755 docker-entrypoint.sh ./
 
 # Document that the container listens on port 8080
