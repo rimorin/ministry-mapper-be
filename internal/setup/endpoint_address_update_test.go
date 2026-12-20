@@ -325,8 +325,8 @@ func TestHandleUpdateAddress(t *testing.T) {
 				"Content-Type":  "application/json",
 				"Authorization": adminToken,
 			},
-			TestAppFactory:  setupTestApp,
-			ExpectedStatus:  http.StatusNoContent,
+			TestAppFactory: setupTestApp,
+			ExpectedStatus: http.StatusNoContent,
 		},
 		{
 			Name:   "adding an option that already exists is silently skipped (UNIQUE constraint)",
@@ -427,11 +427,12 @@ func TestHandleUpdateAddress(t *testing.T) {
 // the /address/update endpoint so the full hook chain is exercised end-to-end.
 //
 // Seed reference (testmapalpha01a):
-//   testalpha01a001  not_done   tries=0  notes=""  no AO
-//   testalpha01a002  not_done   tries=0  notes=""  no AO
-//   testalpha01a003  not_home   tries=0  notes=""  AO: NH (testaoalph01001)
-//   testalpha01a004  not_home   tries=0  notes=""  AO: NH (testaoalph01002)
-//   testalpha01a005  done       tries=0  notes=""  no AO
+//
+//	testalpha01a001  not_done   tries=0  notes=""  no AO
+//	testalpha01a002  not_done   tries=0  notes=""  no AO
+//	testalpha01a003  not_home   tries=0  notes=""  AO: NH (testaoalph01001)
+//	testalpha01a004  not_home   tries=0  notes=""  AO: NH (testaoalph01002)
+//	testalpha01a005  done       tries=0  notes=""  no AO
 func TestHandleUpdateAddress_StatusTransitions(t *testing.T) {
 	adminToken, err := generateToken("admin@alpha.test")
 	if err != nil {
@@ -553,14 +554,14 @@ func TestHandleUpdateAddress_StatusTransitions(t *testing.T) {
 	// All writes go through /address/update, not the raw PocketBase API.
 
 	type transitionCase struct {
-		name      string
-		factory   func(testing.TB) *tests.TestApp // nil = setupTestApp
-		addrID    string
-		body      string
-		wantLog   bool   // expect a log entry?
-		wantOld   string // expected old_status in log (only checked when wantLog=true)
-		wantNew   string // expected new_status in log
-		wantLogBy string // expected changed_by in log
+		name                       string
+		factory                    func(testing.TB) *tests.TestApp // nil = setupTestApp
+		addrID                     string
+		body                       string
+		wantLog                    bool   // expect a log entry?
+		wantOld                    string // expected old_status in log (only checked when wantLog=true)
+		wantNew                    string // expected new_status in log
+		wantLogBy                  string // expected changed_by in log
 		wantOldTries, wantNewTries int
 	}
 
@@ -766,7 +767,7 @@ func TestHandleUpdateAddress_StatusTransitions(t *testing.T) {
 				"status":         "not_home",
 				"not_home_tries": 0
 			}`),
-			Headers: map[string]string{"Content-Type": "application/json", "Authorization": adminToken},
+			Headers:        map[string]string{"Content-Type": "application/json", "Authorization": adminToken},
 			TestAppFactory: preSet("testalpha01a003", map[string]any{"not_home_tries": 2}),
 			ExpectedStatus: http.StatusNoContent,
 			AfterTestFunc: func(tb testing.TB, app *tests.TestApp, res *http.Response) {

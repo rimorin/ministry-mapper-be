@@ -18,6 +18,7 @@ Before implementing:
 - If multiple interpretations exist, present them - don't pick silently.
 - If a simpler approach exists, say so. Push back when warranted.
 - If something is unclear, stop. Name what's confusing. Ask.
+- When the choice depends on how a library or platform behaves (PocketBase, SQLite, Go, Litestream), check its docs, source or discussions before recommending, and name the source in one line.
 
 ### 2. Simplicity First
 
@@ -125,13 +126,13 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 ## Tests and CI
 - Unit tests: `go test ./...`. Integration tests sit behind the `testdata` build tag in `internal/setup/` and `internal/jobs/`; run `./scripts/test.sh` (needs the `sqlite3` CLI). It builds with `-tags testdata`, generates `test_pb_data/` from migrations plus seed, runs the tagged tests and removes the DB afterwards.
 - Seed ids are stable and meant to be hard-coded: `testcongalpha01`, `testmapalpha01a`, `admin@alpha.test` / `Test1234!`. Endpoint tests use `tests.ApiScenario`; `setupTestApp` re-registers routes and hooks per test app.
-- CI on PRs to master/staging: `go mod tidy && go mod verify`, `go build`, `go vet`, unit tests, plus the integration job. `go vet` is the only linter; a PostToolUse hook runs `gofmt -l` and `go vet` after each Go edit.
+- CI on PRs to master/staging: `go mod tidy -diff && go mod verify`, `gofmt -l`, `go build`, `go vet`, `deadcode -test -tags testdata` (fails on a function nothing calls, tests included), unit tests, plus the integration job. `go vet` is the only linter (staticcheck was measured 2026-12-19 and found only a naming nit); a PostToolUse hook runs `gofmt -l` and `go vet` after each Go edit.
 - Run locally with `./scripts/start.sh` (exports `.env`, serves on :8090).
 - Releases: `/release` prepares the staging → master PR and, once the user merges it, checks the production deploy, health and Sentry. Merge release PRs with a merge commit, never rebase, so staging stays a plain ancestor of master.
 
 ## Conventions
 - Conventional Commits (`fix:`, `feat:`, `chore:`). No AI co-author trailers. Keep messages simple: a subject plus at most one short paragraph.
-- Finish what was asked: when the user asks to build, fix or apply something, or approves a plan, carry it through (implement, run the checks above and `code-review`, then commit and push to the branch in use, a feature branch or `staging`) without asking again. Run `code-review` at medium on the change's own diff (its commits or files, not the whole branch), once the change is finished. Re-check a fix with the checks above, adding `code-review` at low on the fix's diff only if it changes behaviour. After two review rounds that each bring new findings, stop and report. List findings in older work for the user rather than fixing them in the same loop. Ask first only for force-pushes, anything on `master`, Coolify or production changes, deleting branches or data, and choices the request leaves open.
+- Finish what was asked: when the user asks to build, fix or apply something, or approves a plan, carry it through (implement, run the checks above and `code-review`, then commit and push to the branch in use, a feature branch or `staging`) without asking again. Pushing to `staging` is part of finishing, so never end with "Shall I push?". Run `code-review` at medium on the change's own diff (its commits or files, not the whole branch), once the change is finished. Re-check a fix with the checks above, adding `code-review` at low on the fix's diff only if it changes behaviour. After two review rounds that each bring new findings, stop and report. List findings in older work for the user rather than fixing them in the same loop. Ask first only for force-pushes, anything on `master`, Coolify or production changes, deleting branches or data, and choices the request leaves open.
 - Write it lean the first time (Simplicity First, the comment rule below); `/tidy` is the clean-up pass for finished work.
 - Comments record what the code cannot show — the constraint that forced this shape — not the investigation that found it, and not a restatement of the diff. Explain a thing once: a general rule belongs in this file, not repeated in every file that obeys it.
 - The README is tracked as `readme.md`; on this case-insensitive filesystem `git add README.md` stages nothing.

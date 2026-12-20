@@ -50,7 +50,6 @@ func main() {
 	registerSentryLogForwarding(app)
 
 	app.RootCmd.AddCommand(commands.NewFixSequences(app))
-	app.RootCmd.AddCommand(commands.NewClearCopiedPins(app))
 	app.RootCmd.AddCommand(commands.NewVAPIDKeys())
 
 	isGoRun := strings.HasPrefix(os.Args[0], os.TempDir())

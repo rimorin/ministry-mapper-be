@@ -71,7 +71,7 @@ func serveGroup(t *testing.T, maps []MapWithDistance, north, east float64, thres
 	var order []string
 	furthest := 0.0
 	for range publishers {
-		got := findBestMap(maps, lat, lng, threshold)
+		got := findBestMap(maps, &Coordinates{Lat: lat, Lng: lng}, threshold)
 		if got == nil {
 			t.Fatal("no map selected")
 		}

@@ -160,7 +160,7 @@ func TestUserSearch(t *testing.T) {
 					}
 				}
 			},
-			ExpectedStatus:  200,
+			ExpectedStatus: 200,
 			// By name alone it would be tenth, past the limit.
 			ExpectedContent: []string{`"name":"Wei Ming"`},
 		},
