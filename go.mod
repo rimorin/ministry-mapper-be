@@ -9,7 +9,7 @@ require (
 	ganigeorgiev.com/pocketbase/pocketbase v0.43.3
 	github.com/getsentry/sentry-go v0.50.1
 	github.com/launchdarkly/go-sdk-common/v3 v3.6.0
-	github.com/launchdarkly/go-server-sdk/v7 v7.23.3
+	github.com/launchdarkly/go-server-sdk/v7 v7.23.4
 	github.com/mailersend/mailersend-go v1.12.0
 	github.com/openai/openai-go/v3 v3.111.0
 	github.com/spf13/cobra v1.10.2
@@ -31,7 +31,6 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/go-querystring v1.2.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/gregjones/httpcache v0.0.0-20190611155906-901d90724c79 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/josharian/intern v1.0.0 // indirect
 	github.com/launchdarkly/ccache v1.1.0 // indirect
@@ -48,11 +47,11 @@ require (
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/richardlehane/mscfb v1.0.10 // indirect
 	github.com/richardlehane/msoleps v1.0.6 // indirect
-	github.com/spf13/cast v1.10.0 // indirect
+	github.com/spf13/cast v1.11.0 // indirect
 	github.com/spf13/pflag v1.1.0 // indirect
-	github.com/tidwall/gjson v1.21.3 // indirect
-	github.com/tidwall/match v1.2.0 // indirect
-	github.com/tidwall/pretty v1.3.1 // indirect
+	github.com/tidwall/gjson v1.22.1 // indirect
+	github.com/tidwall/match v1.2.2 // indirect
+	github.com/tidwall/pretty v1.3.2 // indirect
 	github.com/tidwall/sjson v1.2.12 // indirect
 	github.com/tiendc/go-deepcopy v1.7.2 // indirect
 	github.com/xuri/efp v0.0.3-0.20260924042702-217b81952dec // indirect
