@@ -23,9 +23,10 @@ type Row struct {
 // maxWords bounds the size of the query.
 const maxWords = 5
 
-// Search finds verified accounts by the start of their name or of a word in
-// it, or by their exact email: matching an email's start would let each
-// letter undo the masking. Active accounts, the same name, and more words
+// Search finds verified accounts, and people invited to this congregation who
+// have not signed in yet, by the start of their name or of a word in it, or by
+// their exact email: matching an email's start would let each letter undo the
+// masking. Active accounts, the same name, and more words
 // matched sort first, so the limit never cuts them.
 func Search(app core.App, congregationID, query string, words []string, limit int) ([]Row, error) {
 	query = strings.TrimSpace(query)
@@ -48,7 +49,7 @@ func Search(app core.App, congregationID, query string, words []string, limit in
 		                 ORDER BY CASE r.role WHEN 'administrator' THEN 0 WHEN 'conductor' THEN 1
 		                          WHEN 'read_only' THEN 2 ELSE 3 END LIMIT 1), '') AS role
 		FROM users u
-		WHERE u.verified = 1 AND (` + strings.Join(where, " OR ") + `)
+		WHERE (u.verified = 1 OR role != '') AND (` + strings.Join(where, " OR ") + `)
 		ORDER BY u.disabled, lower(u.name) = lower({:query}) DESC, ` + wordsMatched + ` DESC, lower(u.name)
 		LIMIT ` + strconv.Itoa(limit)).Bind(params).All(&rows)
 	return rows, err

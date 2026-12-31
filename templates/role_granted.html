@@ -3,7 +3,12 @@
   <td class="em-pad" style="padding:16px 32px 0;">
     <p style="margin:0 0 12px;font-size:16px;line-height:1.55;color:#1f2937;">Hello {{.UserName}},</p>
     <p style="margin:0 0 12px;font-size:16px;line-height:1.55;color:#1f2937;">{{if .Granter}}{{.Granter}} added you{{else}}You were added{{end}} to <span class="em-strong" style="font-weight:600;">{{.Congregation}}</span> {{.As}}. {{.CanDo}}</p>
-    <p style="margin:0;font-size:16px;line-height:1.55;color:#1f2937;">Sign in with this email address to start.</p>
+    {{if .InviteDays}}<p style="margin:0 0 8px;font-size:16px;line-height:1.55;color:#1f2937;">An account is ready for you, with no password to set. To sign in:</p>
+    <p style="margin:0 0 4px;font-size:16px;line-height:1.55;color:#1f2937;">1. Tap Sign in below.</p>
+    <p style="margin:0 0 4px;font-size:16px;line-height:1.55;color:#1f2937;">2. Tap &ldquo;Email me a code&rdquo;.</p>
+    <p style="margin:0 0 12px;font-size:16px;line-height:1.55;color:#1f2937;">3. Enter the 6-digit code we send to this address.</p>
+    {{if .Providers}}<p style="margin:0 0 12px;font-size:16px;line-height:1.55;color:#1f2937;">You can also sign in with {{.Providers}}, if that account uses this email address.</p>
+    {{end}}    <p class="em-muted" style="margin:0;font-size:14px;line-height:1.55;color:#6b7280;">This invitation ends in {{.InviteDays}} days.</p>{{else}}<p style="margin:0;font-size:16px;line-height:1.55;color:#1f2937;">Sign in with this email address to start.</p>{{end}}
   </td>
 </tr>
 {{end}}

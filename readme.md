@@ -159,6 +159,7 @@ Each job runs only while its LaunchDarkly flag is on. Start times are staggered,
 | `generateMonthlyReport` | `0 18 1 * *` | 02:00 on the 1st | `enable-monthly-report` | Emails the Excel report to administrators |
 | `processUnprovisionedUsers` | `0 18 * * *` | 02:00 daily | `enable-unprovisioned-user-processing` | Warns, then disables, accounts with no role |
 | `processInactiveUsers` | `30 18 * * *` | 02:30 daily | `enable-inactive-user-processing` | Warns, then disables, inactive accounts |
+| `expireInvites` | `45 18 * * *` | 02:45 daily | `enable-invite-expiry` | Ends invitations nobody signed in to accept within 14 days |
 | `processNewAddresses` | `0 19 * * *` | 03:00 daily | `enable-new-addresses-notification` | Emails the addresses added in the app in the last 24 hours |
 | `cleanUpAssistantQuestions` | `30 19 * * *` | 03:30 daily | `enable-assistant-cleanup` | Deletes assistant questions past their retention period |
 | `cleanUpAuditLog` | `45 19 * * *` | 03:45 daily | `enable-audit-cleanup` | Deletes `audit_log` rows older than a year |
@@ -196,6 +197,7 @@ Standard CRUD, sign-in and realtime use the [PocketBase JS SDK](https://github.c
 | `/maps/sequence` | Administrator | Reorders maps in a territory |
 | `/options/update` | Administrator | Creates, updates and deletes household options |
 | `/user/search` | Administrator | Finds accounts to add to the congregation |
+| `/user/invite` | Administrator | Makes someone a member by their email, creating the account when there is none; 20 an hour per account. `emailed` in the answer says whether the invitation email went out |
 | `/messages/inbox` | Administrator | Maps with unread messages from publishers and conductors |
 | `/report/generate` | Administrator | Builds and emails a report now |
 

@@ -109,6 +109,8 @@ func TestPublisher_StaffSurfacesAreRefused(t *testing.T) {
 		{"message inbox", http.MethodPost, "/messages/inbox", `{"congregation":"testcongalpha01"}`, 403},
 		{"account search", http.MethodPost, "/user/search",
 			`{"congregation":"testcongalpha01","query":"Beta"}`, 403},
+		{"invite", http.MethodPost, "/user/invite",
+			`{"congregation":"testcongalpha01","email":"new@example.test","name":"New","role":"publisher"}`, 403},
 		{"assistant", http.MethodPost, "/assistant/ask",
 			`{"congregation":"testcongalpha01","question":"Who has a map out?"}`, 403},
 		{"message create", http.MethodPost, "/api/collections/messages/records",

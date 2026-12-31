@@ -24,6 +24,18 @@ func RegisterDomainHooks(app core.App) {
 		return e.Next()
 	})
 
+	app.OnMailerRecordOTPSend("users").BindFunc(func(e *core.MailerRecordEvent) error {
+		code, _ := e.Meta["password"].(string)
+		subject, html, text, err := jobs.SignInCodeEmail(code, e.Record.Collection().OTP.Duration/60)
+		if err != nil {
+			// PocketBase's own email still carries the code.
+			log.Printf("warning: sign-in code email: %v", err)
+			return e.Next()
+		}
+		e.Message.Subject, e.Message.HTML, e.Message.Text = subject, html, text
+		return e.Next()
+	})
+
 	// Track notes changes on address updates
 	app.OnRecordUpdate("addresses").BindFunc(func(e *core.RecordEvent) error {
 		originalNotes := e.Record.Original().GetString("notes")

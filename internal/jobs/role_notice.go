@@ -3,6 +3,7 @@ package jobs
 import (
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"strings"
 
@@ -17,7 +18,13 @@ type roleGrantedTmplData struct {
 	Granter      string
 	As           string
 	CanDo        string
+	// Days the invitation still stands, for an account that has never signed in.
+	InviteDays int
+	// The other ways in that the sign-in page offers, such as "Google or Apple".
+	Providers string
 }
+
+var providerNames = map[string]string{"google": "Google", "apple": "Apple"}
 
 // Each role's wording, as the app's role picker puts it.
 var roleNotices = map[string]struct{ as, canDo string }{
@@ -30,15 +37,24 @@ var roleNotices = map[string]struct{ as, canDo string }{
 // NotifyRoleGranted emails someone given a role, as nothing else tells them to
 // sign in. Not opt-in, unlike map emails; a failed send is only logged.
 func NotifyRoleGranted(app core.App, role, granter *core.Record) {
-	email, ok := roleGrantedEmail(app, role, granter)
-	if !ok {
-		return
+	if email, ok := roleGrantedEmail(app, role, granter); ok {
+		routine.FireAndForget(func() { sendRoleGrantedEmail(email, role.Id) })
 	}
-	routine.FireAndForget(func() {
-		if err := sendPlainEmail(email.To, email.Name, email.Subject, email.HTML, email.Text); err != nil {
-			log.Printf("NotifyRoleGranted: email failed for role %s: %v", role.Id, err)
-		}
-	})
+}
+
+// SendInvitation sends the same email but waits for the mail service, and
+// reports whether it took it: an invited person has no other way to know.
+func SendInvitation(app core.App, role, granter *core.Record) bool {
+	email, ok := roleGrantedEmail(app, role, granter)
+	return ok && sendRoleGrantedEmail(email, role.Id)
+}
+
+func sendRoleGrantedEmail(email assigneeEmail, roleID string) bool {
+	err := sendPlainEmail(email.To, email.Name, email.Subject, email.HTML, email.Text)
+	if err != nil {
+		log.Printf("role granted email failed for role %s: %v", roleID, err)
+	}
+	return err == nil
 }
 
 func roleGrantedEmail(app core.App, role, granter *core.Record) (assigneeEmail, bool) {
@@ -61,6 +77,21 @@ func roleGrantedEmail(app core.App, role, granter *core.Record) (assigneeEmail, 
 		granterName = displayName(granter.GetString("name"), granter.Email())
 	}
 	name := congregation.GetString("name")
+	signInURL := strings.TrimRight(os.Getenv("PB_APP_URL"), "/") + "/"
+	inviteDays := 0
+	var providers []string
+	if !user.Verified() {
+		inviteDays = InviteDays
+		if oauth := user.Collection().OAuth2; oauth.Enabled {
+			for _, provider := range oauth.Providers {
+				if name, known := providerNames[provider.Name]; known {
+					providers = append(providers, name)
+				}
+			}
+		}
+		// In the fragment, which no server or analytics request carries.
+		signInURL += "#email=" + url.QueryEscape(user.Email())
+	}
 	data := roleGrantedTmplData{
 		emailChrome: emailChrome{
 			Preheader:   fmt.Sprintf("You were added to %s %s.", name, notice.as),
@@ -68,7 +99,7 @@ func roleGrantedEmail(app core.App, role, granter *core.Record) (assigneeEmail, 
 			Title:       "You were added to a congregation",
 			Subtitle:    name,
 			ButtonLabel: "Sign in",
-			ButtonURL:   strings.TrimRight(os.Getenv("PB_APP_URL"), "/") + "/",
+			ButtonURL:   signInURL,
 			Footer:      "Sent when your Ministry Mapper account is given access to a congregation.",
 		},
 		UserName:     displayName(user.GetString("name"), user.Email()),
@@ -76,6 +107,8 @@ func roleGrantedEmail(app core.App, role, granter *core.Record) (assigneeEmail, 
 		Granter:      granterName,
 		As:           notice.as,
 		CanDo:        notice.canDo,
+		InviteDays:   inviteDays,
+		Providers:    strings.Join(providers, " or "),
 	}
 	htmlBody, textBody, err := renderEmail("role_granted.html", data)
 	if err != nil {
