@@ -31,8 +31,11 @@ func TestUsersStayLockedDown(t *testing.T) {
 	if users.AuthRule == nil || *users.AuthRule != "disabled = false" {
 		t.Error("a disabled account can sign in")
 	}
-	if users.MFA.Rule != "@request.context = 'password'" {
-		t.Errorf("second step rule is %q", users.MFA.Rule)
+	if users.PasswordAuth.Enabled || users.MFA.Enabled || !users.OTP.Enabled {
+		t.Error("people must sign in with a code, Google or Apple only")
+	}
+	if users.CreateRule == nil || *users.CreateRule != "@request.context = 'oauth2'" {
+		t.Error("anyone can create an account")
 	}
 	if users.OTP.Length != 6 || users.OTP.Duration != 600 {
 		t.Errorf("codes have %d digits and last %d s, want 6 and 600", users.OTP.Length, users.OTP.Duration)

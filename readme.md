@@ -115,6 +115,8 @@ When `LITESTREAM_REPLICA_URL` is set and `pb_data/data.db` is missing, the conta
 
 **Updating an older server:** the steps added between September 2026 and January 2027 are now part of the first migration, which an existing database skips. If the last version you ran is older than commit `9d48dfe`, start that commit once, then update to the latest. Skipping it leaves the database without newer fields, access rules and sign-in limits, and nothing warns you. The same goes for restoring an older backup.
 
+**Passwords are gone:** from January 2027, people sign in with an emailed code, Google or Apple. Before updating an older server, check that its SMTP settings send email or that Google or Apple sign-in works, or nobody can sign in. There is no public sign-up either: an administrator invites people by email, and you create a congregation's first administrator in the dashboard. Superusers keep their password.
+
 ## Configuration
 
 | Variable | What it is | Default |
@@ -135,7 +137,7 @@ When `LITESTREAM_REPLICA_URL` is set and `pb_data/data.db` is missing, the conta
 | `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | Key for that backup | |
 
 <details>
-<summary>PocketBase settings applied at startup (SMTP, sign-in, rate limits)</summary>
+<summary>PocketBase settings applied at startup (SMTP, rate limits)</summary>
 
 | Variable | Default |
 |---|---|
@@ -143,7 +145,6 @@ When `LITESTREAM_REPLICA_URL` is set and `pb_data/data.db` is missing, the conta
 | `PB_SMTP_PORT` | `587` |
 | `PB_SMTP_SENDER_ADDRESS` | `support@ministry-mapper.com` |
 | `PB_SMTP_SENDER_NAME` | `MM Support` |
-| `PB_OTP_ENABLED`, `PB_MFA_ENABLED` | `false` |
 | `PB_ENABLE_RATE_LIMITING` | `false` |
 | `PB_HIDE_CONTROLS` | `false` |
 
@@ -308,7 +309,7 @@ The seed data is in `migrations/initial_test_data.go`, with fixed ids that are s
 | Congregations | `testcongalpha01`, `testcongbeta001` |
 | Territories | `testterralpha01`, `testterralpha02`, `testterrbeta001` |
 | Maps | `testmapalpha01a`, `testmapalpha01b`, `testmapalpha02a`, `testmapalpha02b`, `testmapbeta001a`, `testmapbeta001b` |
-| Accounts (password `Test1234!`) | `admin@alpha.test`, `conductor@alpha.test`, `readonly@alpha.test`, `publisher@alpha.test`, `admin@beta.test`, `xcong@beta.test` |
+| Accounts | `admin@alpha.test`, `conductor@alpha.test`, `readonly@alpha.test`, `publisher@alpha.test`, `admin@beta.test`, `xcong@beta.test` |
 
 ## Security
 

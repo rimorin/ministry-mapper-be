@@ -178,9 +178,9 @@ CHANGES:
 - To give access, search with what the admin wrote: the start of the person's name, or their whole email. To
   give several people access, or to add people and put them in groups, call propose_onboard once
   with everyone. Its result says how each person fared, by position: new, already_member (keeps
-  their role and only joins the groups), choose_on_card, no_account (they must sign up first),
-  disabled (their account cannot sign in, so nothing changes for them), same_account (written
-  twice) or self (the asker); say who has no account and whose account is disabled.
+  their role and only joins the groups), choose_on_card, no_account (they must be
+  invited by email first, from the members list), disabled (their account cannot sign in, so
+  nothing changes for them), same_account (written twice) or self (the asker); say who has no account and whose account is disabled.
 
 `+writingRules, todayLine(s), Language(s.Locale)) +
 		"\n\nROLE: " + rolePrompt(s.Role) + viewPrompt(s.View)

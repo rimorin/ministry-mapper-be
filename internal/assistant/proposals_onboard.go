@@ -97,7 +97,7 @@ var proposeOnboard = Tool{
 	Name: "propose_onboard",
 	Description: "Prepare to bring several people into the congregation at once: give those with no role here a " +
 		"role and put everyone in groups, on one card. Each is found by their name or email as the admin wrote " +
-		"it, among the accounts in the app; someone with no account must sign up first. Someone who already " +
+		"it, among the accounts in the app; someone with no account must be invited by email first. Someone who already " +
 		"has a role here keeps it and only joins the groups: to change existing members' roles, use " +
 		"propose_role_change instead. Nothing changes until the asker confirms on the card. Use it when the " +
 		"admin asks to add, invite or onboard people.",

@@ -24,8 +24,30 @@ func disable(t testing.TB, app core.App, email string) {
 	}
 }
 
-func signIn(email string) string {
-	return `{"identity":"` + email + `","password":"Test1234!"}`
+const signInBody = `{"otpId":"testotpsignin01","password":"123456"}`
+
+// withCode gives the account the sign-in code signInBody uses.
+func withCode(t testing.TB, app *tests.TestApp, email string) {
+	t.Helper()
+	user, err := app.FindAuthRecordByEmail("users", email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otp := core.NewOTP(app)
+	otp.Id = "testotpsignin01"
+	otp.SetCollectionRef(user.Collection().Id)
+	otp.SetRecordRef(user.Id)
+	otp.SetSentTo(email)
+	otp.SetPassword("123456")
+	if err := app.Save(otp); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func codeForReadOnly(t testing.TB) *tests.TestApp {
+	app := setupTestApp(t)
+	withCode(t, app, "readonly@alpha.test")
+	return app
 }
 
 func TestDisabledAccount_CannotSignIn(t *testing.T) {
@@ -33,22 +55,23 @@ func TestDisabledAccount_CannotSignIn(t *testing.T) {
 		{
 			Name:            "an enabled account signs in",
 			Method:          http.MethodPost,
-			URL:             "/api/collections/users/auth-with-password",
-			Body:            strings.NewReader(signIn("readonly@alpha.test")),
+			URL:             "/api/collections/users/auth-with-otp",
+			Body:            strings.NewReader(signInBody),
 			Headers:         map[string]string{"Content-Type": "application/json"},
-			TestAppFactory:  setupTestApp,
+			TestAppFactory:  codeForReadOnly,
 			ExpectedStatus:  200,
 			ExpectedContent: []string{`"token":`},
 		},
 		{
 			Name:    "a disabled account is refused",
 			Method:  http.MethodPost,
-			URL:     "/api/collections/users/auth-with-password",
-			Body:    strings.NewReader(signIn("readonly@alpha.test")),
+			URL:     "/api/collections/users/auth-with-otp",
+			Body:    strings.NewReader(signInBody),
 			Headers: map[string]string{"Content-Type": "application/json"},
 			TestAppFactory: func(t testing.TB) *tests.TestApp {
 				app := setupTestApp(t)
 				disable(t, app, "readonly@alpha.test")
+				withCode(t, app, "readonly@alpha.test")
 				return app
 			},
 			ExpectedStatus:     403,

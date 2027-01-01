@@ -9,9 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"ministry-mapper/internal/handlers"
+
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/mails"
+	"ganigeorgiev.com/pocketbase/pocketbase/tests"
 )
 
 // Guesses from many addresses are still one account's tries: the sixth is
@@ -21,10 +24,6 @@ func TestSignInCode_AnAccountGetsFiveTriesWhicheverAddressTheyComeFrom(t *testin
 	defer app.Cleanup()
 	users, err := app.FindCollectionByNameOrId("users")
 	if err != nil {
-		t.Fatal(err)
-	}
-	users.OTP.Enabled = true
-	if err := app.Save(users); err != nil {
 		t.Fatal(err)
 	}
 	user, err := app.FindAuthRecordByEmail("users", "admin@alpha.test")
@@ -84,8 +83,27 @@ func TestSignInCode_AnAccountGetsFiveTriesWhicheverAddressTheyComeFrom(t *testin
 		if got := try(6, "123456"); got != http.StatusTooManyRequests {
 			t.Errorf("sixth try: status %d, want 429", got)
 		}
-		// Someone who gave the password first is not held up by them, and gets
-		// five tries of their own.
+		// A device that signed in before is not held up by them, and another
+		// account's device is.
+		other, err := app.FindAuthRecordByEmail("users", "readonly@alpha.test")
+		if err != nil {
+			return err
+		}
+		tryOnDevice := func(account *core.Record) int {
+			token, err := handlers.NewDeviceToken(account)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return send(9, "application/json", `{"otpId":"testotptries001","password":"123456","device":"`+token+`"}`)
+		}
+		if got := tryOnDevice(other); got != http.StatusTooManyRequests {
+			t.Errorf("another account's device: status %d, want 429", got)
+		}
+		if got := tryOnDevice(user); got != http.StatusOK {
+			t.Errorf("a known device: status %d, want 200", got)
+		}
+		newCode("testotptries001")
+		// Nor is someone who gave a password first, as superusers do.
 		var mfaID string
 		newPasswordStep := func(id string) {
 			t.Helper()
@@ -153,4 +171,32 @@ func TestSignInCode_TheEmailLeadsWithTheCode(t *testing.T) {
 	if strings.Contains(message.HTML, "<a ") {
 		t.Error("the code email carries a link")
 	}
+}
+
+// People already signed in get the token too, as the app refreshes on opening.
+func TestSignInCode_TheAppGetsADeviceToken(t *testing.T) {
+	(&tests.ApiScenario{
+		Name:            "signing in",
+		Method:          http.MethodPost,
+		URL:             "/api/collections/users/auth-with-otp",
+		Body:            strings.NewReader(signInBody),
+		Headers:         map[string]string{"Content-Type": "application/json"},
+		TestAppFactory:  codeForReadOnly,
+		ExpectedStatus:  200,
+		ExpectedContent: []string{`"device":"`},
+	}).Test(t)
+
+	token, err := generateToken("readonly@alpha.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	(&tests.ApiScenario{
+		Name:            "refreshing",
+		Method:          http.MethodPost,
+		URL:             "/api/collections/users/auth-refresh",
+		Headers:         map[string]string{"Authorization": token},
+		TestAppFactory:  setupTestApp,
+		ExpectedStatus:  200,
+		ExpectedContent: []string{`"device":"`},
+	}).Test(t)
 }

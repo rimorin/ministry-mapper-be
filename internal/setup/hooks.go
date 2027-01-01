@@ -36,6 +36,20 @@ func RegisterDomainHooks(app core.App) {
 		return e.Next()
 	})
 
+	// The app sends this back with its next sign-in code; see LimitCodeTries. A
+	// Google or Apple sign-in already fills Meta, and gets it on the refresh
+	// that follows.
+	app.OnRecordAuthRequest("users").BindFunc(func(e *core.RecordAuthRequestEvent) error {
+		if e.Meta == nil {
+			token, err := handlers.NewDeviceToken(e.Record)
+			if err != nil {
+				return err
+			}
+			e.Meta = map[string]string{"device": token}
+		}
+		return e.Next()
+	})
+
 	// Track notes changes on address updates
 	app.OnRecordUpdate("addresses").BindFunc(func(e *core.RecordEvent) error {
 		originalNotes := e.Record.Original().GetString("notes")

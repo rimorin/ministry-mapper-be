@@ -171,7 +171,7 @@ func TestProposeRoleGrant(t *testing.T) {
 	_, err = proposeRoleGrant.Run(s, json.RawMessage(`{"search": "Alpha", "role": "read_only"}`))
 	wantArgError(t, err, "already has a role")
 	_, err = proposeRoleGrant.Run(s, json.RawMessage(`{"search": "Nobody At All", "role": "read_only"}`))
-	wantArgError(t, err, "sign up")
+	wantArgError(t, err, "invite them")
 	_, err = proposeRoleGrant.Run(s, json.RawMessage(`{"search": "be", "role": "read_only"}`))
 	wantArgError(t, err, "at least 3")
 	_, err = proposeRoleGrant.Run(s, json.RawMessage(`{"search": "%%%", "role": "read_only"}`))

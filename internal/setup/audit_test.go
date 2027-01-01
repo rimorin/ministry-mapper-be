@@ -281,10 +281,10 @@ func TestAudit_SignIns(t *testing.T) {
 		{
 			Name:            "a sign-in is recorded with where it came from",
 			Method:          http.MethodPost,
-			URL:             "/api/collections/users/auth-with-password",
-			Body:            strings.NewReader(signIn("readonly@alpha.test")),
+			URL:             "/api/collections/users/auth-with-otp",
+			Body:            strings.NewReader(signInBody),
 			Headers:         map[string]string{"Content-Type": "application/json", "User-Agent": "audit-test"},
-			TestAppFactory:  setupTestApp,
+			TestAppFactory:  codeForReadOnly,
 			ExpectedStatus:  200,
 			ExpectedContent: []string{`"token":`},
 			AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
@@ -301,7 +301,7 @@ func TestAudit_SignIns(t *testing.T) {
 		{
 			Name:            "a wrong password is recorded with the email tried",
 			Method:          http.MethodPost,
-			URL:             "/api/collections/users/auth-with-password",
+			URL:             "/api/collections/_superusers/auth-with-password",
 			Body:            strings.NewReader(`{"identity":"nobody@alpha.test","password":"wrong"}`),
 			Headers:         map[string]string{"Content-Type": "application/json"},
 			TestAppFactory:  setupTestApp,
@@ -317,7 +317,7 @@ func TestAudit_SignIns(t *testing.T) {
 		{
 			Name:            "a password typed as the email and a forged user agent are not kept",
 			Method:          http.MethodPost,
-			URL:             "/api/collections/users/auth-with-password",
+			URL:             "/api/collections/_superusers/auth-with-password",
 			Body:            strings.NewReader(`{"identity":"Hunter2!","password":"wrong"}`),
 			Headers:         map[string]string{"Content-Type": "application/json", "User-Agent": strings.Repeat("x", 5000)},
 			TestAppFactory:  setupTestApp,
@@ -336,12 +336,13 @@ func TestAudit_SignIns(t *testing.T) {
 		{
 			Name:    "a disabled account's attempt is recorded",
 			Method:  http.MethodPost,
-			URL:     "/api/collections/users/auth-with-password",
-			Body:    strings.NewReader(signIn("readonly@alpha.test")),
+			URL:     "/api/collections/users/auth-with-otp",
+			Body:    strings.NewReader(signInBody),
 			Headers: map[string]string{"Content-Type": "application/json"},
 			TestAppFactory: func(t testing.TB) *tests.TestApp {
 				app := setupTestApp(t)
 				disable(t, app, "readonly@alpha.test")
+				withCode(t, app, "readonly@alpha.test")
 				return app
 			},
 			ExpectedStatus:  403,

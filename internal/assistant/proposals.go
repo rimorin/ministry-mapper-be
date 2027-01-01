@@ -382,7 +382,7 @@ var proposeRoleGrant = Tool{
 			if alreadyIn > 0 {
 				return Result{}, badArgs("everyone matching %q already has a role here; use propose_role_change with the name as the admin wrote it", search)
 			}
-			return Result{}, badArgs("no account matches %q; ask for the start of their name or their whole email, and if none matches, the person must sign up in the app first", search)
+			return Result{}, badArgs("no account matches %q; ask for the start of their name or their whole email, and if none matches, an administrator must invite them by email first", search)
 		}
 		return Result{Proposal: &p}, nil
 	},

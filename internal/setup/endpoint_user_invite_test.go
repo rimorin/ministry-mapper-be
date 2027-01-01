@@ -287,31 +287,14 @@ func TestUserInvite(t *testing.T) {
 	}
 }
 
-// With the second step switched on, as in production: an invited account has
-// no password its owner knows, so the emailed code must sign it in alone,
-// while a password still needs the code after it.
-func TestSignIn_ACodeAloneSignsInButAPasswordNeedsTheCodeToo(t *testing.T) {
-	withSecondStep := func(t testing.TB) *tests.TestApp {
-		app := setupTestApp(t)
-		users, err := app.FindCollectionByNameOrId("users")
-		if err != nil {
-			t.Fatal(err)
-		}
-		users.MFA.Enabled = true
-		users.OTP.Enabled = true
-		if err := app.Save(users); err != nil {
-			t.Fatal(err)
-		}
-		return app
-	}
-
+func TestSignIn_ByCodeAndNotByPassword(t *testing.T) {
 	(&tests.ApiScenario{
 		Name:           "a code signs in an account that never did, and proves its address",
 		Method:         http.MethodPost,
 		URL:            "/api/collections/users/auth-with-otp",
 		Body:           strings.NewReader(`{"otpId":"testotpinvited1","password":"123456"}`),
 		Headers:        map[string]string{"Content-Type": "application/json"},
-		TestAppFactory: withSecondStep,
+		TestAppFactory: setupTestApp,
 		BeforeTestFunc: func(t testing.TB, app *tests.TestApp, _ *core.ServeEvent) {
 			users, _ := app.FindCollectionByNameOrId("users")
 			user := core.NewRecord(users)
@@ -338,13 +321,24 @@ func TestSignIn_ACodeAloneSignsInButAPasswordNeedsTheCodeToo(t *testing.T) {
 	}).Test(t)
 
 	(&tests.ApiScenario{
-		Name:            "a password alone does not sign in",
+		Name:            "a password does not sign in",
 		Method:          http.MethodPost,
 		URL:             "/api/collections/users/auth-with-password",
 		Body:            strings.NewReader(`{"identity":"admin@alpha.test","password":"Test1234!"}`),
 		Headers:         map[string]string{"Content-Type": "application/json"},
-		TestAppFactory:  withSecondStep,
-		ExpectedStatus:  401,
-		ExpectedContent: []string{`"mfaId"`},
+		TestAppFactory:  setupTestApp,
+		ExpectedStatus:  403,
+		ExpectedContent: []string{"not configured to allow password authentication"},
+	}).Test(t)
+
+	(&tests.ApiScenario{
+		Name:            "nobody can sign up without an invitation",
+		Method:          http.MethodPost,
+		URL:             "/api/collections/users/records",
+		Body:            strings.NewReader(`{"email":"new@example.test","name":"New","password":"Test1234!","passwordConfirm":"Test1234!"}`),
+		Headers:         map[string]string{"Content-Type": "application/json"},
+		TestAppFactory:  setupTestApp,
+		ExpectedStatus:  400,
+		ExpectedContent: []string{"Failed to create record"},
 	}).Test(t)
 }
