@@ -62,7 +62,7 @@ COPY --from=builder /app/main .
 COPY --from=builder /app/templates ./templates
 
 # Used by docker-entrypoint.sh to restore data.db on a new server
-COPY --from=litestream/litestream:0.5.21 /usr/local/bin/litestream /usr/local/bin/litestream
+COPY --from=litestream/litestream:0.5.22 /usr/local/bin/litestream /usr/local/bin/litestream
 COPY --chmod=755 docker-entrypoint.sh ./
 
 # Document that the container listens on port 8080
