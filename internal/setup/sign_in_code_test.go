@@ -31,14 +31,18 @@ func TestSignInCode_AnAccountGetsFiveTriesWhicheverAddressTheyComeFrom(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	otp := core.NewOTP(app)
-	otp.Id = "testotptries001"
-	otp.SetCollectionRef(users.Id)
-	otp.SetRecordRef(user.Id)
-	otp.SetPassword("123456")
-	if err := app.Save(otp); err != nil {
-		t.Fatal(err)
+	newCode := func(id string) {
+		t.Helper()
+		otp := core.NewOTP(app)
+		otp.Id = id
+		otp.SetCollectionRef(users.Id)
+		otp.SetRecordRef(user.Id)
+		otp.SetPassword("123456")
+		if err := app.Save(otp); err != nil {
+			t.Fatal(err)
+		}
 	}
+	newCode("testotptries001")
 
 	router, err := apis.NewRouter(app)
 	if err != nil {
@@ -80,17 +84,43 @@ func TestSignInCode_AnAccountGetsFiveTriesWhicheverAddressTheyComeFrom(t *testin
 		if got := try(6, "123456"); got != http.StatusTooManyRequests {
 			t.Errorf("sixth try: status %d, want 429", got)
 		}
-		// Someone who gave the password first is not held up by them.
-		mfa := core.NewMFA(app)
-		mfa.Id = "testmfatries001"
-		mfa.SetCollectionRef(users.Id)
-		mfa.SetRecordRef(user.Id)
-		mfa.SetMethod(core.MFAMethodPassword)
-		if err := app.Save(mfa); err != nil {
-			t.Fatal(err)
+		// Someone who gave the password first is not held up by them, and gets
+		// five tries of their own.
+		var mfaID string
+		newPasswordStep := func(id string) {
+			t.Helper()
+			mfa := core.NewMFA(app)
+			mfa.Id = id
+			mfa.SetCollectionRef(users.Id)
+			mfa.SetRecordRef(user.Id)
+			mfa.SetMethod(core.MFAMethodPassword)
+			if err := app.Save(mfa); err != nil {
+				t.Fatal(err)
+			}
+			mfaID = id
 		}
-		if got := send(9, "application/json", `{"otpId":"testotptries001","password":"123456","mfaId":"testmfatries001"}`); got != http.StatusOK {
-			t.Errorf("after the password: status %d, want 200", got)
+		newPasswordStep("testmfatries001")
+		tryAfterPassword := func(n int, otpID, code string) int {
+			return send(n, "application/json", `{"otpId":"`+otpID+`","password":"`+code+`","mfaId":"`+mfaID+`"}`)
+		}
+		for n := 11; n <= 14; n++ {
+			if got := tryAfterPassword(n, "testotptries001", "000000"); got != http.StatusBadRequest {
+				t.Errorf("wrong try %d after the password: status %d, want 400", n-10, got)
+			}
+		}
+		if got := tryAfterPassword(15, "testotptries001", "123456"); got != http.StatusOK {
+			t.Errorf("fifth try after the password: status %d, want 200", got)
+		}
+		// Signing in cleared that count, and the sign-in used up the mfa.
+		newCode("testotptries002")
+		newPasswordStep("testmfatries002")
+		for n := 21; n <= 25; n++ {
+			if got := tryAfterPassword(n, "testotptries002", "000000"); got != http.StatusBadRequest {
+				t.Errorf("wrong try %d after signing in: status %d, want 400", n-20, got)
+			}
+		}
+		if got := tryAfterPassword(26, "testotptries002", "123456"); got != http.StatusTooManyRequests {
+			t.Errorf("sixth try after the password: status %d, want 429", got)
 		}
 		return nil
 	})

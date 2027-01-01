@@ -2,6 +2,7 @@ package migrations
 
 import (
 	"os"
+	"slices"
 	"strconv"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -115,6 +116,14 @@ func init() {
 				Duration:    5,
 			},
 		}
+		// On a new server this file runs last and replaces what the other
+		// migrations added.
+		settings.RateLimits.Rules = slices.Concat(
+			settings.RateLimits.Rules,
+			assistantRateLimits,
+			signInRateLimits,
+			[]core.RateLimitRule{assistantHistoryRateLimit, pushRateLimit, userSearchRateLimit, userInviteRateLimit},
+		)
 
 		return app.Save(settings)
 	}, nil)

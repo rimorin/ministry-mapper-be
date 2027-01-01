@@ -145,6 +145,8 @@ When `LITESTREAM_REPLICA_URL` is set and `pb_data/data.db` is missing, the conta
 | `PB_ENABLE_RATE_LIMITING` | `false` |
 | `PB_HIDE_CONTROLS` | `false` |
 
+Rate limits count per visitor address. Behind a proxy, also set **User IP proxy headers** under Settings → Application in the dashboard (`CF-Connecting-IP` for Cloudflare), or all visitors share one allowance.
+
 </details>
 
 ## Scheduled jobs
