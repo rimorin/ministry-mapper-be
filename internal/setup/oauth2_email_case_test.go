@@ -154,3 +154,27 @@ func TestOAuth2_EmailCaseFindsCapitalisedAccount(t *testing.T) {
 	}
 	scenario.Test(t)
 }
+
+func TestOAuth2_SomeoneInvitedJoinsTheirAccount(t *testing.T) {
+	(&tests.ApiScenario{
+		Name:            "an invited account that never signed in is found and verified",
+		Method:          http.MethodPost,
+		URL:             "/api/collections/users/auth-with-oauth2",
+		Body:            oauth2Body(),
+		Headers:         map[string]string{"Content-Type": "application/json"},
+		ExpectedStatus:  200,
+		ExpectedContent: []string{`"id":"testuseralpha03"`, `"verified":true`, `"isNew":false`},
+		TestAppFactory:  setupTestApp,
+		BeforeTestFunc: func(t testing.TB, app *tests.TestApp, _ *core.ServeEvent) {
+			stubProvider(t, app, "google-invited", "readonly@alpha.test")
+			user, err := app.FindRecordById("users", "testuseralpha03")
+			if err != nil {
+				t.Fatal(err)
+			}
+			user.SetVerified(false)
+			if err := app.Save(user); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}).Test(t)
+}

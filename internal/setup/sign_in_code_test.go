@@ -11,7 +11,6 @@ import (
 
 	"ministry-mapper/internal/handlers"
 
-	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/mails"
 	"ganigeorgiev.com/pocketbase/pocketbase/tests"
@@ -43,18 +42,7 @@ func TestSignInCode_AnAccountGetsFiveTriesWhicheverAddressTheyComeFrom(t *testin
 	}
 	newCode("testotptries001")
 
-	router, err := apis.NewRouter(app)
-	if err != nil {
-		t.Fatal(err)
-	}
-	serveEvent := new(core.ServeEvent)
-	serveEvent.App = app
-	serveEvent.Router = router
-	err = app.OnServe().Trigger(serveEvent, func(e *core.ServeEvent) error {
-		mux, err := e.Router.BuildMux()
-		if err != nil {
-			return err
-		}
+	serve(t, app, func(mux http.Handler) {
 		send := func(n int, contentType, body string) int {
 			req := httptest.NewRequest(http.MethodPost, "/api/collections/users/auth-with-otp", strings.NewReader(body))
 			req.Header.Set("Content-Type", contentType)
@@ -87,7 +75,7 @@ func TestSignInCode_AnAccountGetsFiveTriesWhicheverAddressTheyComeFrom(t *testin
 		// account's device is.
 		other, err := app.FindAuthRecordByEmail("users", "readonly@alpha.test")
 		if err != nil {
-			return err
+			t.Fatal(err)
 		}
 		tryOnDevice := func(account *core.Record) int {
 			token, err := handlers.NewDeviceToken(account)
@@ -140,11 +128,7 @@ func TestSignInCode_AnAccountGetsFiveTriesWhicheverAddressTheyComeFrom(t *testin
 		if got := tryAfterPassword(26, "testotptries002", "123456"); got != http.StatusTooManyRequests {
 			t.Errorf("sixth try after the password: status %d, want 429", got)
 		}
-		return nil
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestSignInCode_TheEmailLeadsWithTheCode(t *testing.T) {
@@ -198,5 +182,24 @@ func TestSignInCode_TheAppGetsADeviceToken(t *testing.T) {
 		TestAppFactory:  setupTestApp,
 		ExpectedStatus:  200,
 		ExpectedContent: []string{`"device":"`},
+	}).Test(t)
+}
+
+// The app reads the provider's details from a Google or Apple sign-in, and gets
+// the token on the refresh that follows.
+func TestSignInCode_AGoogleSignInKeepsItsDetails(t *testing.T) {
+	(&tests.ApiScenario{
+		Name:               "the details are there and the token is not",
+		Method:             http.MethodPost,
+		URL:                "/api/collections/users/auth-with-oauth2",
+		Body:               oauth2Body(),
+		Headers:            map[string]string{"Content-Type": "application/json"},
+		TestAppFactory:     setupTestApp,
+		ExpectedStatus:     200,
+		ExpectedContent:    []string{`"meta":{`, `"isNew":false`},
+		NotExpectedContent: []string{`"device"`},
+		BeforeTestFunc: func(t testing.TB, app *tests.TestApp, _ *core.ServeEvent) {
+			stubProvider(t, app, "google-1", "readonly@alpha.test")
+		},
 	}).Test(t)
 }

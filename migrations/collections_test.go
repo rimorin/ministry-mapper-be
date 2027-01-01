@@ -3,9 +3,11 @@
 package migrations
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tests"
 )
 
@@ -53,6 +55,57 @@ func TestUsersStayLockedDown(t *testing.T) {
 		if field := users.Fields.GetByName(name); field == nil || !field.GetHidden() {
 			t.Errorf("%s is missing or not hidden", name)
 		}
+	}
+}
+
+// An older server, where passwords are on and codes may be off. Nobody who is
+// signed in is signed out.
+func TestSignInWithoutPasswords_OnAnOlderServer(t *testing.T) {
+	app := newTestApp(t)
+	items := core.AppMigrations.Items()
+	at := slices.IndexFunc(items, func(m *core.Migration) bool {
+		return m.File == "1798810000_sign_in_without_passwords.go"
+	})
+	if at < 0 {
+		t.Fatal("the migration is gone")
+	}
+	migration := items[at]
+	user, err := app.FindAuthRecordByEmail("users", "admin@alpha.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := user.NewAuthToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := migration.Down(app); err != nil {
+		t.Fatal(err)
+	}
+	users, err := app.FindCollectionByNameOrId("users")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !users.PasswordAuth.Enabled || !users.MFA.Enabled || !strings.Contains(*users.CreateRule, "password") {
+		t.Error("going back does not bring passwords and sign-up back")
+	}
+	users.MFA.Enabled = false
+	users.OTP.Enabled = false
+	if err := app.Save(users); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := migration.Up(app); err != nil {
+		t.Fatal(err)
+	}
+	if users, err = app.FindCollectionByNameOrId("users"); err != nil {
+		t.Fatal(err)
+	}
+	if users.PasswordAuth.Enabled || users.MFA.Enabled || !users.OTP.Enabled || *users.CreateRule != "@request.context = 'oauth2'" {
+		t.Error("passwords or sign-up are still on, or codes are off")
+	}
+	if _, err := app.FindAuthRecordByToken(session, core.TokenTypeAuth); err != nil {
+		t.Errorf("someone signed in was signed out: %v", err)
 	}
 }
 
