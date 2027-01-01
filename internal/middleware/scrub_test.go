@@ -10,6 +10,7 @@ func TestScrubURL(t *testing.T) {
 		"https://app.example.test/map/AbCdEfGhIjKlMnOpQrStUvWxY":                   "https://app.example.test/map/:id",
 		"https://app.example.test/map/AbCdEfGhIjKlMnOpQrStUvWxY?x=1#top":           "https://app.example.test/map/:id",
 		"/api/collections/assignments/records/AbCdEfGhIjKlMnOpQrStUvWxY?fields=id": "/api/collections/assignments/records/:id",
+		"GET /api/collections/assignments/records/AbCdEfGhIjKlMnOpQrStUvWxY?a=1":   "GET /api/collections/assignments/records/:id",
 		"/api/collections/users/records?filter=email%3D%22a%40b.test%22":           "/api/collections/users/records",
 		"/auth/callback?code=secret&state=s&name=Someone":                          "/auth/callback",
 		"/map/add":              "/map/add",
@@ -19,6 +20,21 @@ func TestScrubURL(t *testing.T) {
 	for in, want := range cases {
 		if got := ScrubURL(in); got != want {
 			t.Errorf("ScrubURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestScrubEmails(t *testing.T) {
+	cases := map[string]string{
+		"missing or invalid users OTP auth record with email jane.doe+mm@mail.example.com": "missing or invalid users OTP auth record with email [email]",
+		`map[email:jane@example.com to:"jänner@example.sg"]`:                               `map[email:[email] to:"[email]"]`,
+		"ganigeorgiev.com/pocketbase/pocketbase@v0.43.3/apis/base.go:12":                   "ganigeorgiev.com/pocketbase/pocketbase@v0.43.3/apis/base.go:12",
+		"mary.o'brien@example.com":                                                         "[email]",
+		"/api/health":                                                                      "/api/health",
+	}
+	for in, want := range cases {
+		if got := ScrubEmails(in); got != want {
+			t.Errorf("ScrubEmails(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
