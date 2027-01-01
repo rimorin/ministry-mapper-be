@@ -116,10 +116,14 @@ func registerSentryLogForwarding(app core.App) {
 			case "userIP", "remoteIP":
 				continue
 			}
-			entry = entry.String("data_"+key, text)
+			entry = entry.String("data_"+key, middleware.ScrubEmails(text))
 		}
 
-		entry.Emit(l.Message)
+		message := l.Message
+		if l.Data["type"] == "request" {
+			message = middleware.ScrubURL(message)
+		}
+		entry.Emit(middleware.ScrubEmails(message))
 		return e.Next()
 	})
 }

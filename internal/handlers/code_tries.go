@@ -14,11 +14,13 @@ import (
 const (
 	codeTries      = 5
 	codeTriesEvery = 10 * time.Minute
+	codeTriesADay  = 20
 )
 
 // LimitCodeTries allows an account a few sign-in code tries at a time,
 // whichever address they come from. PocketBase counts them per address, which
-// leaves a six-digit code open to guessing from many addresses.
+// leaves a six-digit code open to guessing from many addresses. A right code
+// clears the account's count, and so does a restart.
 func LimitCodeTries() func(*core.RequestEvent) error {
 	var mu sync.Mutex
 	tries := map[string][]time.Time{}
@@ -40,31 +42,43 @@ func LimitCodeTries() func(*core.RequestEvent) error {
 		if err != nil {
 			return e.Next()
 		}
-		// Whoever gave the password first is not guessing their way in, and
-		// a stranger using up the tries must not keep them out.
+		// Tries after the password have a count of their own, so a stranger
+		// using up the tries does not keep out whoever knows it.
+		account := otp.RecordRef()
 		mfaID := cmp.Or(e.Request.URL.Query().Get("mfaId"), body.MFAId)
 		if mfa, err := e.App.FindMFAById(mfaID); err == nil && mfa.RecordRef() == otp.RecordRef() {
 			collection, err := e.App.FindCachedCollectionByNameOrId(mfa.CollectionRef())
 			if err == nil && !mfa.HasExpired(collection.MFA.DurationTime()) {
-				return e.Next()
+				account += ":password"
 			}
 		}
 
-		now := time.Now()
 		mu.Lock()
-		recent := slices.DeleteFunc(tries[otp.RecordRef()], func(at time.Time) bool {
-			return now.Sub(at) >= codeTriesEvery
-		})
-		allowed := len(recent) < codeTries
-		if allowed {
-			recent = append(recent, now)
-		}
-		tries[otp.RecordRef()] = recent
+		kept, allowed := addCodeTry(tries[account], time.Now())
+		tries[account] = kept
 		mu.Unlock()
 
 		if !allowed {
-			return e.TooManyRequestsError("Too many tries. Please try again in 10 minutes.", nil)
+			return e.TooManyRequestsError("Too many tries. Please try again later.", nil)
 		}
-		return e.Next()
+		if err := e.Next(); err != nil {
+			return err
+		}
+		mu.Lock()
+		delete(tries, account)
+		mu.Unlock()
+		return nil
 	}
+}
+
+// addCodeTry drops tries older than a day and adds one now if it is allowed.
+func addCodeTry(tries []time.Time, now time.Time) ([]time.Time, bool) {
+	tries = slices.DeleteFunc(tries, func(at time.Time) bool {
+		return now.Sub(at) >= 24*time.Hour
+	})
+	n := len(tries)
+	if n >= codeTriesADay || n >= codeTries && now.Sub(tries[n-codeTries]) < codeTriesEvery {
+		return tries, false
+	}
+	return append(tries, now), true
 }
