@@ -27,4 +27,4 @@ Read every changed hunk and remove:
 `gofmt -l .`, `go vet ./...`, `go build ./...`, `go test ./...`, and `./scripts/test.sh` when routes, hooks, jobs or migrations changed. Then the `code-review` skill at medium on the scope; fix what it confirms.
 
 ## 5. Report
-A short list by file: what was removed or simplified, and lines saved. Commit as `refactor:` (or fold into the work's own commit when it isn't pushed yet). Rewriting pushed history needs a force-push: ask first.
+A short list by file: what was removed or simplified, and lines saved. Commit as `refactor:` (or fold into the work's own commit when it isn't pushed yet). During `/release`, commit but don't push: its fold step takes the clean-up in. Rewriting pushed history needs a force-push: ask first.
