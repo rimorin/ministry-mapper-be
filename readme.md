@@ -113,6 +113,8 @@ The container serves on port **8080**.
 
 When `LITESTREAM_REPLICA_URL` is set and `pb_data/data.db` is missing, the container restores the database from that Litestream backup before it starts.
 
+**Updating an older server:** the steps added between September 2026 and January 2027 are now part of the first migration, which an existing database skips. If the last version you ran is older than commit `9d48dfe`, start that commit once, then update to the latest. Skipping it leaves the database without newer fields, access rules and sign-in limits, and nothing warns you. The same goes for restoring an older backup.
+
 ## Configuration
 
 | Variable | What it is | Default |

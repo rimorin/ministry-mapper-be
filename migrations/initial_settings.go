@@ -2,7 +2,6 @@ package migrations
 
 import (
 	"os"
-	"slices"
 	"strconv"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -115,15 +114,25 @@ func init() {
 				MaxRequests: 20,
 				Duration:    5,
 			},
+			// Each question costs model calls. Ratings and history get their own
+			// allowance, as an exact label wins over the prefix.
+			{Label: "/assistant/", MaxRequests: 10, Duration: 60},
+			{Label: "/assistant/feedback", MaxRequests: 60, Duration: 60},
+			// Each of these sends an email or makes an account, and none falls
+			// under "*:auth". Counted per address, which everyone on one Wi-Fi
+			// shares.
+			{Label: "*:requestOTP", MaxRequests: 20, Duration: 600},
+			{Label: "*:requestPasswordReset", MaxRequests: 20, Duration: 600},
+			{Label: "*:requestVerification", MaxRequests: 20, Duration: 600},
+			{Label: "*:requestEmailChange", MaxRequests: 20, Duration: 600},
+			{Label: "users:create", MaxRequests: 10, Duration: 600},
+			{Label: "/assistant/history", MaxRequests: 60, Duration: 60},
+			{Label: "/push/", MaxRequests: 20, Duration: 60},
+			// Far above anyone typing, far below working through the directory.
+			{Label: "/user/search", MaxRequests: 60, Duration: 60},
+			// Far above an administrator inviting by hand.
+			{Label: "/user/invite", MaxRequests: 20, Duration: 3600},
 		}
-		// On a new server this file runs last and replaces what the other
-		// migrations added.
-		settings.RateLimits.Rules = slices.Concat(
-			settings.RateLimits.Rules,
-			assistantRateLimits,
-			signInRateLimits,
-			[]core.RateLimitRule{assistantHistoryRateLimit, pushRateLimit, userSearchRateLimit, userInviteRateLimit},
-		)
 
 		return app.Save(settings)
 	}, nil)
