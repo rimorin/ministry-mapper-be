@@ -95,6 +95,10 @@ func TestSignInWithoutPasswords_OnAnOlderServer(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if _, err := app.DB().NewQuery("UPDATE users SET email = 'Admin@Alpha.Test' WHERE email = 'admin@alpha.test'").Execute(); err != nil {
+		t.Fatal(err)
+	}
+
 	if err := migration.Up(app); err != nil {
 		t.Fatal(err)
 	}
@@ -106,6 +110,9 @@ func TestSignInWithoutPasswords_OnAnOlderServer(t *testing.T) {
 	}
 	if _, err := app.FindAuthRecordByToken(session, core.TokenTypeAuth); err != nil {
 		t.Errorf("someone signed in was signed out: %v", err)
+	}
+	if _, err := app.FindAuthRecordByEmail("users", "admin@alpha.test"); err != nil {
+		t.Errorf("an old email still has its capitals: %v", err)
 	}
 }
 

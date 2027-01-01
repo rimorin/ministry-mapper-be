@@ -131,23 +131,19 @@ func TestOAuth2_EmailCaseVerifiesStuckAccount(t *testing.T) {
 
 func TestOAuth2_EmailCaseFindsCapitalisedAccount(t *testing.T) {
 	scenario := tests.ApiScenario{
-		Name:            "an account stored with capitals is found and verified",
+		Name:            "an account stored with capitals is found, verified and lowercased",
 		Method:          http.MethodPost,
 		URL:             "/api/collections/users/auth-with-oauth2",
 		Body:            oauth2Body(),
 		Headers:         map[string]string{"Content-Type": "application/json"},
 		ExpectedStatus:  200,
-		ExpectedContent: []string{`"id":"testuseralpha03"`, `"email":"ReadOnly@Alpha.test"`, `"verified":true`},
+		ExpectedContent: []string{`"id":"testuseralpha03"`, `"email":"readonly@alpha.test"`, `"verified":true`},
 		TestAppFactory:  setupTestApp,
 		BeforeTestFunc: func(t testing.TB, app *tests.TestApp, _ *core.ServeEvent) {
 			stubProvider(t, app, "apple-capitals", "READONLY@alpha.test")
-			user, err := app.FindRecordById("users", "testuseralpha03")
+			// Saving the record would lowercase it.
+			_, err := app.DB().NewQuery("UPDATE users SET email = 'ReadOnly@Alpha.test', verified = FALSE WHERE id = 'testuseralpha03'").Execute()
 			if err != nil {
-				t.Fatal(err)
-			}
-			user.SetEmail("ReadOnly@Alpha.test")
-			user.SetVerified(false)
-			if err := app.Save(user); err != nil {
 				t.Fatal(err)
 			}
 		},

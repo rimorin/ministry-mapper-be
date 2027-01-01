@@ -130,10 +130,15 @@ func RegisterDomainHooks(app core.App) {
 	app.OnRecordCreate("users").BindFunc(tidyName)
 	app.OnRecordUpdate("users").BindFunc(tidyName)
 
-	// Normalize email on user creation
+	// PocketBase looks an email up letter for letter, so an account saved with
+	// a capital would never be sent a sign-in code.
+	lowerEmail := func(e *core.RecordEvent) error {
+		e.Record.SetEmail(strings.ToLower(strings.TrimSpace(e.Record.Email())))
+		return e.Next()
+	}
+	app.OnRecordCreate("users").BindFunc(lowerEmail)
+	app.OnRecordUpdate("users").BindFunc(lowerEmail)
 	app.OnRecordCreate("users").BindFunc(func(e *core.RecordEvent) error {
-		email := e.Record.GetString("email")
-		e.Record.Set("email", strings.ToLower(strings.TrimSpace(email)))
 		e.Record.SetEmailVisibility(true)
 		return e.Next()
 	})

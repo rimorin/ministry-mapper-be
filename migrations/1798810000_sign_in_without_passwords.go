@@ -21,6 +21,11 @@ func init() {
 		if err != nil {
 			return err
 		}
+		// A code goes only to an email stored in lowercase. Saving the record
+		// instead would sign its owner out.
+		if _, err := app.DB().NewQuery("UPDATE OR IGNORE users SET email = lower(email) WHERE email <> lower(email)").Execute(); err != nil {
+			return err
+		}
 		users.PasswordAuth.Enabled = passwords
 		// A second step needs two ways to sign in, and a server without Google
 		// or Apple now has one.

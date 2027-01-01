@@ -53,7 +53,8 @@ type signInReply struct {
 		Id       string `json:"id"`
 		Verified bool   `json:"verified"`
 	} `json:"record"`
-	TotalItems int `json:"totalItems"`
+	TotalItems int    `json:"totalItems"`
+	Role       string `json:"role"`
 }
 
 // client sends requests as a phone at its own address would.
@@ -88,15 +89,36 @@ func (c client) tryCode(phone int, otpID, code, device string, want int) signInR
 		`{"otpId":"`+otpID+`","password":"`+code+`","device":"`+device+`"}`, want)
 }
 
+// holdBackEmails counts an invitation as sent without a request leaving the
+// test, as staging does for an address off its allow-list.
+func holdBackEmails(t *testing.T) {
+	t.Helper()
+	t.Setenv("APP_ENV", "staging")
+	t.Setenv("EMAIL_ALLOWLIST", "")
+	t.Setenv("MAILERSEND_API_KEY", "not-a-real-key")
+	t.Setenv("MAILERSEND_FROM_EMAIL", "from@one.test")
+}
+
+// waitForEmail waits for the one code email, which goes out after the answer.
+func waitForEmail(t *testing.T, app *tests.TestApp) {
+	t.Helper()
+	for range 100 {
+		if app.TestMailer.TotalSend() > 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if app.TestMailer.TotalSend() != 1 {
+		t.Fatalf("%d emails, want the code", app.TestMailer.TotalSend())
+	}
+}
+
 var codeInSubject = regexp.MustCompile(`(\d{6}) is your`)
 
 // From the invitation to the day the account is turned off, through the same
 // requests the app makes.
 func TestSignIn_FromInvitationToDisabled(t *testing.T) {
-	t.Setenv("APP_ENV", "staging")
-	t.Setenv("EMAIL_ALLOWLIST", "")
-	t.Setenv("MAILERSEND_API_KEY", "not-a-real-key")
-	t.Setenv("MAILERSEND_FROM_EMAIL", "from@one.test")
+	holdBackEmails(t)
 	admin, err := generateToken("admin@alpha.test")
 	if err != nil {
 		t.Fatal(err)
@@ -117,16 +139,7 @@ func TestSignIn_FromInvitationToDisabled(t *testing.T) {
 			t.Helper()
 			app.TestMailer.Reset()
 			otpID = c.send(1, http.MethodPost, "/api/collections/users/request-otp", "", `{"email":"`+email+`"}`, 200).OTPId
-			// The email goes out after the answer.
-			for range 100 {
-				if app.TestMailer.TotalSend() > 0 {
-					break
-				}
-				time.Sleep(20 * time.Millisecond)
-			}
-			if app.TestMailer.TotalSend() != 1 {
-				t.Fatalf("%d emails, want the code", app.TestMailer.TotalSend())
-			}
+			waitForEmail(t, app)
 			message := app.TestMailer.LastMessage()
 			found := codeInSubject.FindStringSubmatch(message.Subject)
 			if found == nil || message.To[0].Address != email {
@@ -174,6 +187,91 @@ func TestSignIn_FromInvitationToDisabled(t *testing.T) {
 		c.tryCode(4, "testotpsignin01", "123456", "", 429)
 		// Turning the account off ended its sessions, so its device is unknown too.
 		c.tryCode(5, "testotpsignin01", "123456", refreshed.Meta.Device, 429)
+	})
+}
+
+// Someone who signed in before anyone invited them, and then joins, leaves and
+// rejoins congregations without signing in again.
+func TestSignIn_AnAccountMovesBetweenCongregations(t *testing.T) {
+	holdBackEmails(t)
+	alphaAdmin, err := generateToken("admin@alpha.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	betaAdmin, err := generateToken("admin@beta.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := setupTestApp(t)
+	defer app.Cleanup()
+	stubProvider(t, app, "google-wanderer", "wanderer@example.test")
+	t.Chdir("../..")
+
+	serve(t, app, func(mux http.Handler) {
+		c := client{t, mux}
+		signIn := func() signInReply {
+			t.Helper()
+			return c.send(1, http.MethodPost, "/api/collections/users/auth-with-oauth2", "",
+				`{"provider":"casemock","code":"c","codeVerifier":"v","redirectURL":"https://example.test"}`, 200)
+		}
+		invite := func(admin, congregation, role string) string {
+			t.Helper()
+			return c.send(2, http.MethodPost, "/user/invite", admin,
+				`{"congregation":"`+congregation+`","email":"wanderer@example.test","name":"Wanderer","role":"`+role+`"}`, 200).Role
+		}
+		remove := func(admin, role string) {
+			t.Helper()
+			c.send(2, http.MethodDelete, "/api/collections/roles/records/"+role, admin, "", 204)
+		}
+		account := signIn()
+		sees := func(step string, roles, alpha, beta int) {
+			t.Helper()
+			t.Log(step)
+			if got := c.send(1, http.MethodGet, "/api/collections/roles/records?fields=id&filter=user%3D%22"+account.Record.Id+"%22",
+				account.Token, "", 200).TotalItems; got != roles {
+				t.Errorf("%d roles, want %d", got, roles)
+			}
+			for congregation, want := range map[string]int{"testcongalpha01": alpha, "testcongbeta001": beta} {
+				c.send(1, http.MethodGet, "/api/collections/territories/records?fields=id&filter=congregation%3D%22"+congregation+"%22",
+					account.Token, "", want)
+			}
+		}
+
+		sees("signed in with no congregation", 0, 403, 403)
+		inAlpha := invite(alphaAdmin, "testcongalpha01", "conductor")
+		sees("conductor in Alpha", 1, 200, 403)
+		inBeta := invite(betaAdmin, "testcongbeta001", "publisher")
+		sees("also a publisher in Beta, which opens only their links", 2, 200, 403)
+		remove(alphaAdmin, inAlpha)
+		sees("removed from Alpha", 1, 403, 403)
+		inAlpha = invite(alphaAdmin, "testcongalpha01", "read_only")
+		sees("back in Alpha", 2, 200, 403)
+		remove(alphaAdmin, inAlpha)
+		remove(betaAdmin, inBeta)
+		sees("in no congregation again", 0, 403, 403)
+
+		again := signIn()
+		if again.Record.Id != account.Record.Id {
+			t.Error("a second account was made")
+		}
+	})
+}
+
+func TestSignIn_AnEmailEditedWithCapitalsStillGetsACode(t *testing.T) {
+	app := setupTestApp(t)
+	defer app.Cleanup()
+	user, err := app.FindAuthRecordByEmail("users", "readonly@alpha.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	user.SetEmail("New.Address@Alpha.Test")
+	if err := app.Save(user); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir("../..")
+	serve(t, app, func(mux http.Handler) {
+		client{t, mux}.send(1, http.MethodPost, "/api/collections/users/request-otp", "", `{"email":"new.address@alpha.test"}`, 200)
+		waitForEmail(t, app)
 	})
 }
 

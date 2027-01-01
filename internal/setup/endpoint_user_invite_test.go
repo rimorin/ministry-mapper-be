@@ -15,12 +15,7 @@ import (
 )
 
 func TestUserInvite(t *testing.T) {
-	// Outside production an address off the allow-list is held back and
-	// counts as sent, so no request leaves the test.
-	t.Setenv("APP_ENV", "staging")
-	t.Setenv("EMAIL_ALLOWLIST", "")
-	t.Setenv("MAILERSEND_API_KEY", "not-a-real-key")
-	t.Setenv("MAILERSEND_FROM_EMAIL", "from@one.test")
+	holdBackEmails(t)
 	token := func(email string) string {
 		t.Helper()
 		token, err := generateToken(email)
