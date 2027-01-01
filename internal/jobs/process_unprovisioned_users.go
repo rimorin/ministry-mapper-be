@@ -19,6 +19,8 @@ type unprovisionedUser struct {
 	Email                           string `db:"email"`
 	Disabled                        bool   `db:"disabled"`
 	Created                         string `db:"created"`
+	Verified                        bool   `db:"verified"`
+	LastLogin                       string `db:"last_login"`
 	UnprovisionedSince              string `db:"unprovisioned_since"`
 	UnprovisionedWarningSentAt      string `db:"unprovisioned_warning_sent_at"`
 	UnprovisionedFinalWarningSentAt string `db:"unprovisioned_final_warning_sent_at"`
@@ -43,6 +45,28 @@ type unprovisionedNewUser struct {
 	Created string
 }
 
+func deleteUnprovisioned(app core.App, u unprovisionedUser, why string) {
+	record, err := app.FindRecordById("users", u.ID)
+	if err != nil {
+		log.Printf("processUnprovisionedUsers: cannot find user %s for deletion: %v", u.ID, err)
+		return
+	}
+	err = app.RunInTransaction(func(txApp core.App) error {
+		if err := txApp.Delete(record); err != nil {
+			return err
+		}
+		return audit.WriteSystem(txApp, audit.Entry{
+			Action: "account.delete", Collection: "users", Record: u.ID,
+			Summary: "Deleted " + u.Email + ": " + why,
+		})
+	})
+	if err != nil {
+		log.Printf("processUnprovisionedUsers: failed to delete user %s: %v", u.ID, err)
+		return
+	}
+	log.Printf("processUnprovisionedUsers: deleted unprovisioned user %s (%s)", u.Email, why)
+}
+
 // processUnprovisionedUsers enforces the unprovisioned-user lifecycle aligned with NIST SP 800-53 AC-2
 // (automated account management) and IAM best-practice least-privilege principles.
 //
@@ -64,7 +88,8 @@ func processUnprovisionedUsers(app core.App) error {
 	var users []unprovisionedUser
 	err := app.DB().NewQuery(`
 		SELECT
-			u.id, u.name, u.email, u.disabled, u.created,
+			u.id, u.name, u.email, u.disabled, u.created, u.verified,
+			COALESCE(u.last_login, '')                          AS last_login,
 			COALESCE(u.unprovisioned_since, '')               AS unprovisioned_since,
 			COALESCE(u.unprovisioned_warning_sent_at, '')       AS unprovisioned_warning_sent_at,
 			COALESCE(u.unprovisioned_final_warning_sent_at, '') AS unprovisioned_final_warning_sent_at,
@@ -97,6 +122,16 @@ func processUnprovisionedUsers(app core.App) error {
 		}
 		age := accountAgeDays(ageRef, now)
 
+		// An invitation taken back or lapsed: the account once held a role and
+		// never signed in, and only an invitation gives a role to such an
+		// account. Its owner asked for nothing, so it goes unwarned.
+		// The wait until this run leaves the assistant's Undo an account to
+		// give the role back to.
+		if u.UnprovisionedSince != "" && !u.Verified && u.LastLogin == "" {
+			deleteUnprovisioned(app, u, "invited, never signed in, and no role left")
+			continue
+		}
+
 		// Admin alert — queue if admins have not yet been notified about this account.
 		// Guard against disabled accounts: if email delivery was down when the account
 		// was first disabled, admin_alerted_at is never stamped. Without the !u.Disabled
@@ -113,25 +148,7 @@ func processUnprovisionedUsers(app core.App) error {
 		if u.Disabled {
 			// Delete — disabled accounts past the 30-day investigation window.
 			if age >= 37 {
-				record, err := app.FindRecordById("users", u.ID)
-				if err != nil {
-					log.Printf("processUnprovisionedUsers: cannot find user %s for deletion: %v", u.ID, err)
-					continue
-				}
-				err = app.RunInTransaction(func(txApp core.App) error {
-					if err := txApp.Delete(record); err != nil {
-						return err
-					}
-					return audit.WriteSystem(txApp, audit.Entry{
-						Action: "account.delete", Collection: "users", Record: u.ID,
-						Summary: fmt.Sprintf("Deleted %s: disabled, with no role for %d days", u.Email, age),
-					})
-				})
-				if err != nil {
-					log.Printf("processUnprovisionedUsers: failed to delete user %s: %v", u.ID, err)
-					continue
-				}
-				log.Printf("processUnprovisionedUsers: deleted unprovisioned user %s (account age %d days)", u.Email, age)
+				deleteUnprovisioned(app, u, fmt.Sprintf("disabled, with no role for %d days", age))
 			}
 			continue
 		}

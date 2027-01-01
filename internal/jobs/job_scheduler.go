@@ -122,6 +122,12 @@ func ConfigureScheduler(app core.App) {
 		return processInactiveUsers(app)
 	})
 
+	// Daily — at 18:45 UTC (02:45 SGT).
+	// Ends invitations nobody signed in to accept.
+	addTask("expireInvites", "45 18 * * *", "enable-invite-expiry", func() error {
+		return expireInvites(app, time.Now())
+	})
+
 	// Daily — at 19:00 UTC (03:00 SGT).
 	// Digest email per congregation listing addresses added via the app
 	// (source = "app") in the past 24 hours.

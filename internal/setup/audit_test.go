@@ -56,6 +56,7 @@ var auditedRoutes = map[string]auditedRoute{
 	"/territory/delete":     {"admin@alpha.test", `{"territory":"testterralpha02"}`, "territory.delete", 200},
 	"/territory/link":       {"conductor@alpha.test", `{"territory":"testterralpha01","coordinates":{"lat":1.3521,"lng":103.8198},"publisher":"Test Publisher"}`, "link.create", 200},
 	"/assignment/assignees": {"admin@alpha.test", `{"assignment":"` + publisherLinkID + `","assignees":["` + publisherUserID + `","` + readOnlyUserID + `"]}`, "link.members", 200},
+	"/user/invite":          {"admin@alpha.test", `{"congregation":"testcongalpha01","email":"new@example.test","name":"New Person","role":"publisher"}`, "member.invite", 200},
 	"/options/update":       {"admin@alpha.test", `{"congregation":"testcongalpha01","options":[{"id":"testoptialpha01","code":"NH","description":"Not Home","sequence":1,"is_default":false,"is_countable":true},{"id":"testoptialpha02","code":"DNC","description":"Do Not Call","sequence":2,"is_default":false,"is_countable":false},{"id":"testoptialpha03","code":"LN","description":"Language Note Updated","sequence":3,"is_default":true,"is_countable":true}]}`, "options.update", 200},
 	"/report/generate":      {"admin@alpha.test", `{"congregation":"testcongalpha01"}`, "report.request", 202},
 }

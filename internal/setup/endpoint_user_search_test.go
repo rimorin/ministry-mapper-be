@@ -86,6 +86,14 @@ func TestUserSearch(t *testing.T) {
 			NotExpectedContent: []string{`"Beta Xcong"`},
 		},
 		{
+			Name:            "someone invited here who has not signed in yet is shown as a member",
+			Body:            search("publisher@alpha.test"),
+			Headers:         as(admin),
+			BeforeTestFunc:  setUser("testuseralpha04", "verified", false),
+			ExpectedStatus:  200,
+			ExpectedContent: []string{`"email":"publisher@alpha.test"`, `"member":true`},
+		},
+		{
 			Name:               "a disabled account is left out",
 			Body:               search("Beta"),
 			Headers:            as(admin),

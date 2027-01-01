@@ -26,6 +26,7 @@ func RegisterRoutes(app core.App) {
 		}))
 
 		e.Router.BindFunc(handlers.ScopeListQuery(app))
+		e.Router.BindFunc(handlers.LimitCodeTries())
 
 		authRoute := func(path string, handler func(*core.RequestEvent) error) {
 			e.Router.POST(path, middleware.WrapHandler(handler)).Bind(apis.RequireAuth())
@@ -104,6 +105,11 @@ func RegisterRoutes(app core.App) {
 		// Accounts an administrator may add to their congregation
 		authRoute("/user/search", func(c *core.RequestEvent) error {
 			return handlers.HandleUserSearch(c, app)
+		})
+
+		// Someone made a member by their email address, with or without an account
+		authRoute("/user/invite", func(c *core.RequestEvent) error {
+			return handlers.HandleUserInvite(c, app, jobs.SendInvitation)
 		})
 
 		authRoute("/push/key", handlers.HandlePushKey)

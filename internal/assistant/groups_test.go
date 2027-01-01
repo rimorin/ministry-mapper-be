@@ -381,6 +381,13 @@ func TestOnboard_FindsAccountsAndSaysHowEachFared(t *testing.T) {
 	}
 	argErr(t, s, proposeOnboard, `{"people": ["Beta Admin"], "role": "publisher", "groups": ["Group 9"]}`, "no group")
 
+	// Someone invited here is a member before their first sign-in.
+	sqlExec(t, s, `UPDATE users SET verified = FALSE WHERE id = '`+conductorID+`'`, nil)
+	p = propose(t, s, proposeOnboard, `{"people": ["Alpha Conductor"], "role": "publisher", "groups": []}`)
+	if people = onboardPeople(t, p); people[0].Outcome != "already_member" {
+		t.Errorf("invited: %+v", people[0])
+	}
+
 	// A disabled account cannot sign in: it is said so, not offered, and not
 	// mistaken for someone with no account.
 	sqlExec(t, s, `UPDATE users SET disabled = TRUE WHERE id = 'testuserbeta001'`, nil)
