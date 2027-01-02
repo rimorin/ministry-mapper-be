@@ -118,6 +118,7 @@ func init() {
 			// allowance, as an exact label wins over the prefix.
 			{Label: "/assistant/", MaxRequests: 10, Duration: 60},
 			{Label: "/assistant/feedback", MaxRequests: 60, Duration: 60},
+			{Label: "/assistant/history", MaxRequests: 60, Duration: 60},
 			// Each of these sends an email or makes an account, and none falls
 			// under "*:auth". Counted per address, which everyone on one Wi-Fi
 			// shares.
@@ -126,7 +127,6 @@ func init() {
 			{Label: "*:requestVerification", MaxRequests: 20, Duration: 600},
 			{Label: "*:requestEmailChange", MaxRequests: 20, Duration: 600},
 			{Label: "users:create", MaxRequests: 10, Duration: 600},
-			{Label: "/assistant/history", MaxRequests: 60, Duration: 60},
 			{Label: "/push/", MaxRequests: 20, Duration: 60},
 			// Far above anyone typing, far below working through the directory.
 			{Label: "/user/search", MaxRequests: 60, Duration: 60},

@@ -38,7 +38,6 @@ func stubProvider(t testing.TB, app *tests.TestApp, providerID, email string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	users.MFA.Enabled = false
 	users.OAuth2.Enabled = true
 	users.OAuth2.Providers = []core.OAuth2ProviderConfig{{Name: "casemock", ClientId: "1", ClientSecret: "2"}}
 	if err := app.Save(users); err != nil {
