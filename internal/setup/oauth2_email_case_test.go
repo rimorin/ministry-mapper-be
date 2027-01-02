@@ -154,3 +154,20 @@ func TestOAuth2_EmailCaseFindsCapitalisedAccount(t *testing.T) {
 	}
 	scenario.Test(t)
 }
+
+func TestOAuth2_ANewAccountTakesOnlyTheProvidersEmail(t *testing.T) {
+	(&tests.ApiScenario{
+		Name:               "an address sent along with the sign-up is ignored",
+		Method:             http.MethodPost,
+		URL:                "/api/collections/users/auth-with-oauth2",
+		Body:               strings.NewReader(`{"provider":"casemock","code":"c","codeVerifier":"v","redirectURL":"https://example.test","createData":{"email":"someone.else@example.test","name":"Stranger"}}`),
+		Headers:            map[string]string{"Content-Type": "application/json"},
+		ExpectedStatus:     200,
+		ExpectedContent:    []string{`"email":"stranger@example.test"`, `"name":"Stranger"`, `"verified":true`},
+		NotExpectedContent: []string{"someone.else@example.test"},
+		TestAppFactory:     setupTestApp,
+		BeforeTestFunc: func(t testing.TB, app *tests.TestApp, _ *core.ServeEvent) {
+			stubProvider(t, app, "google-stranger", "stranger@example.test")
+		},
+	}).Test(t)
+}

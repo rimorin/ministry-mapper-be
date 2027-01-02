@@ -115,6 +115,9 @@ func HandleUserInvite(c *core.RequestEvent, app core.App, send InvitationSenderF
 			if err := txApp.Save(user); err != nil {
 				return err
 			}
+			if err := txApp.DeleteAllExternalAuthsByRecord(user); err != nil {
+				return err
+			}
 		}
 		if role == nil {
 			roles, err := txApp.FindCollectionByNameOrId("roles")
