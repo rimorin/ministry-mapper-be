@@ -63,6 +63,9 @@ func TestSignInCode_AnAccountGetsFiveTriesWhicheverAddressTheyComeFrom(t *testin
 	if got := send(8, "application/xml", "<a></a>"+padding+"<a><OTPId>testotptries001</OTPId><Password>123456</Password></a>"); got != http.StatusBadRequest {
 		t.Errorf("XML: status %d, want 400", got)
 	}
+	if got := send(9, "application/x-www-form-urlencoded", "otpId=testotptries001&password=123456"); got != http.StatusBadRequest {
+		t.Errorf("form: status %d, want 400", got)
+	}
 	for n := 1; n <= 5; n++ {
 		if got := try(n, "000000"); got != http.StatusBadRequest {
 			t.Errorf("wrong try %d: status %d, want 400", n, got)

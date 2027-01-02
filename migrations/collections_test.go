@@ -58,6 +58,81 @@ func TestUsersStayLockedDown(t *testing.T) {
 	}
 }
 
+// PocketBase answers a request only where its rule is set, so a rule opened by
+// mistake shows a collection to the world. Changing one on purpose changes it here.
+func TestRulesStayClosed(t *testing.T) {
+	const signedIn = `@request.auth.id != ""`
+	// A made-up link passes this, and the hooks then check it.
+	const signedInOrLink = signedIn + ` || @request.headers.link_id != ""`
+	want := map[string]string{
+		"address_options list": "(" + signedInOrLink + `) && @request.query.filter:isset = true && @request.query.fields:isset = true && @request.query.filter ~ "map="`,
+		"address_options view": signedInOrLink,
+		"addresses list":       "(" + signedInOrLink + `) && @request.query.filter:isset = true && @request.query.fields:isset = true && @request.query.filter ~ "map="`,
+		"assignments list":     signedIn + ` && @request.query.filter:isset = true && (@request.query.filter ~ "map=" || @request.query.filter ~ "user=" || @request.query.filter ~ "congregation=") && @request.query.fields:isset = true && expiry_date > @now`,
+		"assignments view":     "(" + signedInOrLink + `) && expiry_date > @now`,
+		"assignments create":   signedIn,
+		"assignments delete":   signedIn,
+		"congregations view":   signedInOrLink,
+		"congregations update": signedIn,
+		"groups list":          signedIn,
+		"groups view":          signedIn,
+		"groups create":        signedIn,
+		"groups update":        signedIn,
+		"groups delete":        signedIn,
+		"maps list":            signedIn + ` && @request.query.filter:isset = true && (@request.query.filter ~ "territory=" || @request.query.filter ~ "congregation=") && @request.query.fields:isset = true`,
+		"maps view":            signedInOrLink,
+		"maps create":          signedIn,
+		"maps update":          signedIn,
+		"maps delete":          signedIn,
+		"messages list":        "(" + signedInOrLink + `) && @request.query.filter:isset = true && @request.query.filter ~ "map=" && @request.query.fields:isset = true`,
+		"messages create":      signedInOrLink,
+		"messages update":      signedIn,
+		"messages delete":      signedIn,
+		"options list":         "(" + signedInOrLink + `) && @request.query.filter:isset = true && @request.query.filter ~ "congregation=" && @request.query.fields:isset = true`,
+		"options view":         signedInOrLink,
+		"roles list":           signedIn + ` && @request.query.filter:isset = true && (@request.query.filter ~ "user=" || @request.query.filter ~ "congregation=") && @request.query.fields:isset = true`,
+		"roles create":         signedIn,
+		"roles update":         signedIn,
+		"roles delete":         signedIn,
+		"territories list":     signedIn + ` && @request.query.filter:isset = true && @request.query.filter ~ "congregation=" && @request.query.fields:isset = true`,
+		"territories view":     signedIn,
+		"territories create":   signedIn,
+		"territories update":   signedIn,
+		"territories delete":   signedIn,
+		"users view":           signedIn,
+		"users create":         `@request.context = 'oauth2'`,
+		"users update":         signedIn + ` && @request.auth.id = id`,
+	}
+	collections, err := newTestApp(t).FindAllCollections()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, c := range collections {
+		// PocketBase sets the rules of its own collections.
+		if c.System {
+			continue
+		}
+		for action, rule := range map[string]*string{
+			"list": c.ListRule, "view": c.ViewRule, "create": c.CreateRule, "update": c.UpdateRule, "delete": c.DeleteRule, "manage": c.ManageRule,
+		} {
+			if rule != nil {
+				got[c.Name+" "+action] = *rule
+			}
+		}
+	}
+	for name, rule := range got {
+		if expected, ok := want[name]; !ok || rule != expected {
+			t.Errorf("%s is open to %q, want %q", name, rule, expected)
+		}
+	}
+	for name := range want {
+		if _, ok := got[name]; !ok {
+			t.Errorf("%s is closed, so the app cannot use it", name)
+		}
+	}
+}
+
 // An older server, where passwords are on and codes may be off. Nobody who is
 // signed in is signed out.
 func TestSignInWithoutPasswords_OnAnOlderServer(t *testing.T) {

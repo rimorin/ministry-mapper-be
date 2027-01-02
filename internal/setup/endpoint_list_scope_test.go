@@ -27,6 +27,10 @@ func TestListTotalsCountOnlyVisibleRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	betaToken, err := generateToken("admin@beta.test")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	totalIs := func(countSQL string) func(testing.TB, *tests.TestApp, *http.Response) {
 		return func(t testing.TB, app *tests.TestApp, res *http.Response) {
@@ -147,6 +151,15 @@ func TestListTotalsCountOnlyVisibleRows(t *testing.T) {
 			ExpectedStatus:  200,
 			ExpectedContent: []string{`"totalItems"`},
 			AfterTestFunc:   totalIs(`SELECT COUNT(*) FROM maps WHERE congregation = 'testcongalpha01'`),
+		},
+		{
+			Name:            "a widened groups filter counts the caller's congregations only",
+			Method:          http.MethodGet,
+			URL:             list("groups", `congregation="testcongbeta001" || id != ""`),
+			Headers:         map[string]string{"Authorization": betaToken},
+			TestAppFactory:  setupTestApp,
+			ExpectedStatus:  200,
+			ExpectedContent: []string{`"totalItems":0`},
 		},
 		{
 			Name:            "a share link's widened addresses filter counts its one map only",

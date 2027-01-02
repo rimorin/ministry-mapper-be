@@ -17,8 +17,7 @@ import (
 )
 
 // seedCrossAssignments gives the Beta administrator one assignment on an Alpha
-// map and one on a Beta map, so an Alpha conductor listing that user's history
-// gets one row in scope and one out of it in the same response.
+// map and one on a Beta map: one in an Alpha conductor's scope and one out of it.
 func seedCrossAssignments(t testing.TB, app *tests.TestApp, _ *core.ServeEvent) {
 	t.Helper()
 	col, err := app.FindCollectionByNameOrId("assignments")
@@ -39,6 +38,27 @@ func seedCrossAssignments(t testing.TB, app *tests.TestApp, _ *core.ServeEvent) 
 		rec.Set("publisher", "Cross Probe")
 		rec.Set("expiry_date", expiry)
 		if err := app.SaveNoValidate(rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// seedMemberOfBoth also makes the Beta administrator an Alpha publisher, so an
+// Alpha conductor may open their account, and puts them in a Beta group.
+func seedMemberOfBoth(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
+	t.Helper()
+	seedCrossAssignments(t, app, e)
+	for collection, fields := range map[string]map[string]any{
+		"roles":  {"user": "testuserbeta001", "congregation": "testcongalpha01", "role": "publisher"},
+		"groups": {"name": "Beta Group", "congregation": "testcongbeta001", "members": []string{"testuserbeta001"}},
+	} {
+		col, err := app.FindCollectionByNameOrId(collection)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := core.NewRecord(col)
+		rec.Load(fields)
+		if err := app.Save(rec); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -69,37 +89,22 @@ func TestEnrichScope_Expand(t *testing.T) {
 
 	scenarios := []tests.ApiScenario{
 		{
-			Name:               "map expand shows the caller's own map and hides the other congregation's",
-			Method:             http.MethodGet,
-			URL:                listURL("map", "id,expand.map.description"),
-			Headers:            map[string]string{"Authorization": conductorToken},
-			TestAppFactory:     setupTestApp,
-			BeforeTestFunc:     seedCrossAssignments,
-			ExpectedStatus:     200,
-			ExpectedContent:    []string{`"Blk 100A"`},
-			NotExpectedContent: []string{`"Blk 300A"`},
-		},
-		{
-			Name:               "congregation expand shows the caller's own congregation and hides the other",
-			Method:             http.MethodGet,
-			URL:                listURL("congregation", "id,expand.congregation.name"),
-			Headers:            map[string]string{"Authorization": conductorToken},
-			TestAppFactory:     setupTestApp,
-			BeforeTestFunc:     seedCrossAssignments,
-			ExpectedStatus:     200,
-			ExpectedContent:    []string{`"Alpha Congregation"`},
-			NotExpectedContent: []string{`"Beta Congregation"`},
-		},
-		{
-			Name:               "nested territory expand hides the other congregation's territory",
-			Method:             http.MethodGet,
-			URL:                listURL("map.territory", "id,expand.map.expand.territory.description"),
-			Headers:            map[string]string{"Authorization": conductorToken},
-			TestAppFactory:     setupTestApp,
-			BeforeTestFunc:     seedCrossAssignments,
-			ExpectedStatus:     200,
-			ExpectedContent:    []string{`"Alpha Territory 01"`},
-			NotExpectedContent: []string{`"Beta Territory 01"`},
+			// Their own account is the way in: a list leaves the other
+			// congregation's link out before it is expanded.
+			Name:   "a member's links and groups in another congregation stay hidden",
+			Method: http.MethodGet,
+			URL: "/api/collections/users/records/testuserbeta001" +
+				"?expand=assignments_via_user.map.territory,assignments_via_user.congregation,groups_via_members",
+			Headers:        map[string]string{"Authorization": conductorToken},
+			TestAppFactory: setupTestApp,
+			BeforeTestFunc: seedMemberOfBoth,
+			ExpectedStatus: 200,
+			ExpectedContent: []string{
+				`"crossassignalph"`, `"Blk 100A"`, `"Alpha Territory 01"`, `"Alpha Congregation"`, `"groups_via_members"`,
+			},
+			NotExpectedContent: []string{
+				`"crossassignbeta"`, `"Blk 300A"`, `"Beta Territory 01"`, `"Beta Congregation"`, `"Beta Group"`,
+			},
 		},
 		{
 			Name:               "user expand hides another congregation's user from a conductor",
