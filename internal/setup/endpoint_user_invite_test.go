@@ -148,16 +148,29 @@ func TestUserInvite(t *testing.T) {
 			},
 		},
 		{
-			Name:            "an unproven account loses the password it was made with",
-			Body:            invite("xcong@beta.test", "publisher"),
-			Headers:         as(admin),
-			BeforeTestFunc:  setUser("testuserbeta002", "verified", false),
+			Name:    "an unproven account loses the password and the Google sign-in it was made with",
+			Body:    invite("xcong@beta.test", "publisher"),
+			Headers: as(admin),
+			BeforeTestFunc: func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
+				setUser("testuserbeta002", "verified", false)(t, app, e)
+				link := core.NewExternalAuth(app)
+				link.SetCollectionRef(account(t, app, "xcong@beta.test").Collection().Id)
+				link.SetRecordRef("testuserbeta002")
+				link.SetProvider("google")
+				link.SetProviderId("stranger")
+				if err := app.Save(link); err != nil {
+					t.Fatal(err)
+				}
+			},
 			ExpectedStatus:  200,
 			ExpectedContent: []string{`"role":`},
 			AfterTestFunc: func(t testing.TB, app *tests.TestApp, _ *http.Response) {
 				user := account(t, app, "xcong@beta.test")
 				if user.ValidatePassword("Test1234!") {
 					t.Error("the old password still signs in")
+				}
+				if links, err := app.FindAllExternalAuthsByRecord(user); err != nil || len(links) != 0 {
+					t.Errorf("links = %v, err = %v, want none", links, err)
 				}
 				if role := roleOf(app, user.Id); role == nil || role.GetDateTime("invited").IsZero() {
 					t.Errorf("role = %v, want an invited one", role)

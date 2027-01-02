@@ -150,6 +150,9 @@ func RegisterDomainHooks(app core.App) {
 	// ignores case, then hands PocketBase the email as the account stores it
 	// (lowercase for a new one, as the create hook above saves it).
 	app.OnRecordAuthWithOAuth2Request("users").BindFunc(func(e *core.RecordAuthWithOAuth2RequestEvent) error {
+		// PocketBase would take any address the caller sends for a new account,
+		// so a stranger could hold someone else's until they are invited.
+		delete(e.CreateData, core.FieldNameEmail)
 		email := e.OAuth2User.Email
 		if e.Record == nil && email != "" {
 			record := &core.Record{}
